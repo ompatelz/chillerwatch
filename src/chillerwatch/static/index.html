@@ -5,61 +5,117 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ChillerWatch</title>
 <style>
-  :root { color-scheme:light dark; --bg:#f5f6f8; --card:#fff; --ink:#18212f; --muted:#5d6878; --line:#dde1e7; --actual:#1f5fbf;
-          --band:#cfd8e6; --fc:#6b7689; --bad:#c4321c; }
+  :root { color-scheme:light dark; --bg:#f3f5f9; --card:#fff; --ink:#131c2b; --muted:#596476; --line:#e1e6ee; --accent:#1f5fbf;
+          --actual:#1f5fbf; --band:#d6e1f2; --fc:#66728a; --bad:#c4321c; --bad-soft:#fdecea; --ok:#17784a;
+          --head:#0f1b2d; --head-ink:#f2f5fa; --head-muted:#a9b6cc; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#10151d; --card:#19202b; --ink:#e8ecf2; --muted:#9aa5b6; --line:#2c3645; --actual:#6aa6ff;
-            --band:#2b374b; --fc:#8d98ab; --bad:#ff7059; }
+    :root { --bg:#0d121a; --card:#171e29; --ink:#e8ecf2; --muted:#9aa5b6; --line:#283344; --accent:#6aa6ff;
+            --actual:#6aa6ff; --band:#263650; --fc:#8d98ab; --bad:#ff7059; --bad-soft:#35201f; --ok:#4cc38a;
+            --head:#111a28; }
   }
   * { box-sizing:border-box }
   body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 system-ui, sans-serif }
-  header, main { max-width:1200px; margin:0 auto; padding:16px }
-  h1 { font-size:20px; margin:0 } h2 { font-size:15px; margin:0 0 8px }
+  .wrap { max-width:1240px; margin:0 auto; padding:0 16px }
+  header { background:var(--head); color:var(--head-ink); padding:12px 0 }
+  header .wrap { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 24px }
+  h1 { font-size:20px; margin:0; letter-spacing:-.01em } h2 { font-size:15px; margin:0 0 8px }
+  header p { margin:0; color:var(--head-muted); font-size:13px }
+  .meter { text-align:right } .meter b { font-size:18px; font-variant-numeric:tabular-nums; color:var(--head-ink) }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:99px; background:#4cc38a; margin-right:6px }
+  .down .dot { background:#ff7059 }
   .muted { color:var(--muted) }
-  main { display:grid; grid-template-columns:360px 1fr; gap:16px; padding-top:0 }
-  @media (max-width:800px) { main { grid-template-columns:1fr } }
-  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; min-width:0 }
-  ul { list-style:none; margin:0; padding:0; max-height:70vh; overflow:auto }
-  li { border-top:1px solid var(--line); padding:8px 0 }
+  .kpis, .results dl { display:grid; grid-template-columns:repeat(4, 1fr); gap:12px; margin:12px 0 }
+  .card, section { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:12px 14px; min-width:0 }
+  .kpis span, .facts span, .results dt { display:block; color:var(--muted); font-size:12px }
+  .kpis b { font-size:24px; font-variant-numeric:tabular-nums }
+  .kpis .alert b { color:var(--bad) }
+  main { display:grid; grid-template-columns:350px 1fr; gap:12px }
+  ul { list-style:none; margin:0; padding:0; max-height:500px; overflow:auto }
+  li { border-top:1px solid var(--line); padding:9px 8px; border-left:3px solid transparent }
+  li.selected { border-left-color:var(--accent); background:var(--bg) }
+  li.closed { opacity:.55 }
+  li.fresh { animation:fresh 2.5s ease-out }
+  @keyframes fresh { from { background:var(--bad-soft) } }
+  @media (prefers-reduced-motion: reduce) { li.fresh { animation:none } }
   button, select { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line);
-                   border-radius:6px; padding:4px 10px; cursor:pointer }
-  button.order { border:0; padding:0; text-align:left; width:100% }
-  li.selected { box-shadow:inset 3px 0 var(--actual); padding-left:8px }
-  li.closed { opacity:.6 }
-  .tag { font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px }
-  .tag.open { color:var(--bad); border-color:var(--bad) }
+                   border-radius:6px; padding:4px 12px; cursor:pointer }
+  button:hover, select:hover { border-color:var(--accent) }
+  li button[data-act] { margin:6px 6px 0 0; font-size:13px }
+  button.order { border:0; background:none; padding:0; text-align:left; width:100% }
+  .tag { font-size:11px; font-weight:600; text-transform:uppercase; border:1px solid var(--line); border-radius:99px; padding:1px 7px }
+  .tag.open { color:var(--bad); border-color:var(--bad); background:var(--bad-soft) }
+  .tag.acknowledged { color:var(--accent); border-color:var(--accent) }
+  .tag.closed { color:var(--ok) }
+  .toolbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; justify-content:space-between }
+  .facts { display:flex; flex-wrap:wrap; gap:8px 28px; margin:10px 0; min-height:40px }
+  .facts b { font-size:16px; font-variant-numeric:tabular-nums }
+  #why { margin:0 0 6px; min-height:40px }
   svg { width:100%; height:auto; display:block } svg text { fill:var(--muted); font-size:11px }
-  .legend span { margin-right:14px } .legend i { display:inline-block; width:12px; height:8px; margin-right:4px }
+  svg text.flag { fill:var(--bad); font-weight:600 }
+  .legend { display:flex; flex-wrap:wrap; gap:4px 16px; margin:8px 0 0 }
+  .legend i { display:inline-block; width:12px; height:8px; margin-right:5px }
+  .results { margin:12px 0 }
+  .results dl { margin:8px 0 } .results dd { margin:0; font-size:22px; font-weight:600 }
+  .results dd small { display:block; font-size:12px; font-weight:400; color:var(--muted) }
+  footer { font-size:12px; margin-bottom:20px }
+  footer a { color:var(--accent) }
+  @media (max-width:860px) { main { grid-template-columns:1fr } .kpis, .results dl { grid-template-columns:repeat(2, 1fr) } }
 </style>
 </head>
 <body>
 <header>
-  <h1>ChillerWatch</h1>
-  <div class="muted"><span id="source"></span> · meter time <b id="now">…</b></div>
+  <div class="wrap">
+    <div>
+      <h1>ChillerWatch</h1>
+      <p>Hourly meter readings, day-ahead forecasts, work orders for sustained excess use</p>
+    </div>
+    <div class="meter" id="health">
+      <p><span class="dot"></span>Meter time <b id="now">…</b></p>
+      <p id="source">Connecting…</p>
+    </div>
+  </div>
 </header>
-<main>
-  <section aria-label="Work orders">
-    <h2>Work orders (<span id="count">0</span> open)</h2>
-    <ul id="orders"></ul>
-  </section>
-  <section aria-label="Consumption chart">
-    <label>Building <select id="building"></select></label>
-    <button id="live" type="button">Follow live</button>
-    <p id="why" aria-live="polite"></p>
-    <svg id="chart" viewBox="0 0 800 340" role="img" aria-label="Hourly energy use against forecast band"></svg>
-    <p class="legend muted">
-      <span><i style="background:var(--actual)"></i>actual kWh</span>
-      <span><i style="background:var(--fc)"></i>day-ahead forecast</span>
-      <span><i style="background:var(--band)"></i>90% band</span>
-      <span><i style="background:var(--bad)"></i>unusually high hour</span>
-    </p>
-  </section>
-</main>
+<div class="wrap">
+  <div class="kpis">
+    <div class="card"><span>Buildings monitored</span><b id="kBuildings">–</b></div>
+    <div class="card alert"><span>Open work orders</span><b id="count">–</b></div>
+    <div class="card"><span>Acknowledged</span><b id="kAck">–</b></div>
+    <div class="card"><span>Excess kWh on unclosed orders</span><b id="kExcess">–</b></div>
+  </div>
+  <main>
+    <section aria-label="Work orders">
+      <h2>Work orders</h2>
+      <ul id="orders"><li class="muted">Loading work orders…</li></ul>
+    </section>
+    <section aria-label="Consumption chart">
+      <div class="toolbar">
+        <label>Building <select id="building"></select></label>
+        <button id="live" type="button">Follow live</button>
+      </div>
+      <div class="facts" id="facts"></div>
+      <p id="why" aria-live="polite">Loading readings…</p>
+      <svg id="chart" viewBox="0 0 800 340" role="img" aria-label="Hourly energy use in kWh against the forecast band"></svg>
+      <p class="legend muted">
+        <span><i style="background:var(--actual)"></i>actual kWh</span>
+        <span><i style="background:var(--fc)"></i>day-ahead forecast</span>
+        <span><i style="background:var(--band)"></i>90% band</span>
+        <span><i style="background:var(--bad)"></i>unusually high hour</span>
+      </p>
+    </section>
+  </main>
+  <section class="results" aria-label="Measured results" id="results" hidden></section>
+  <footer class="muted">
+    Data: <a href="https://github.com/buds-lab/building-data-genome-project-2">Building Data Genome Project 2</a>
+    (Miller et al., 2020), CC BY-SA.
+  </footer>
+</div>
 <script>
 const $ = id => document.getElementById(id);
 let building = null, selected = Number(location.hash.slice(1)) || null, orders = []; // #12 links to order 12
+let seen = null; // order ids already shown, to highlight new ones
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const when = t => t ? t.slice(0, 16).replace("T", " ") : "…";
+const num = v => Math.round(v).toLocaleString("en-US");
 
 async function get(url, options) {
   const res = await fetch(url, options);
@@ -68,53 +124,66 @@ async function get(url, options) {
 }
 
 function drawOrders() {
-  $("count").textContent = orders.filter(o => o.status !== "closed").length;
+  const unclosed = orders.filter(o => o.status !== "closed");
+  $("count").textContent = orders.filter(o => o.status === "open").length;
+  $("kAck").textContent = orders.filter(o => o.status === "acknowledged").length;
+  $("kExcess").textContent = num(unclosed.reduce((s, o) => s + o.excess_kwh, 0));
   $("orders").innerHTML = orders.map(o => `
-    <li class="${o.status} ${selected === o.id ? "selected" : ""}">
+    <li class="${o.status} ${selected === o.id ? "selected" : ""} ${seen && !seen.has(o.id) ? "fresh" : ""}">
       <button type="button" class="order" data-id="${o.id}">
         <span class="tag ${o.status}">${o.status}</span> <b>#${o.id}</b> ${esc(o.building)}<br>
-        <span class="muted">${when(o.started)} · +${Math.round(o.excess_kwh)} kWh over forecast ·
+        <span class="muted">${when(o.started)} · +${num(o.excess_kwh)} kWh over forecast ·
         peak ${o.peak_ratio.toFixed(1)}×</span>
       </button>
       ${o.status === "open" ? `<button type="button" data-act="ack" data-id="${o.id}">Acknowledge</button>` : ""}
       ${o.status !== "closed" ? `<button type="button" data-act="close" data-id="${o.id}">Close</button>` : ""}
-    </li>`).join("") || `<li class="muted">No work orders yet.</li>`;
+    </li>`).join("") ||
+    `<li class="muted">No work orders yet. One opens after 3 hours in a row above the forecast band.</li>`;
+  seen = new Set(orders.map(o => o.id));
 }
 
 function drawChart(rows, order) {
-  const W = 800, H = 340, L = 48, B = 22, n = rows.length;
-  if (!n) { $("chart").innerHTML = ""; return; }
+  const W = 800, H = 340, L = 48, B = 22, T = 18, n = rows.length;
+  if (!n) { $("chart").innerHTML = `<text x="400" y="170" text-anchor="middle">No readings yet</text>`; return; }
   const max = Math.max(1, ...rows.flatMap(r => [r.kwh || 0, r.hi || 0])) * 1.08;
   const x = i => L + i * (W - L - 6) / Math.max(n - 1, 1);
-  const y = v => H - B - v / max * (H - B - 8);
+  const y = v => H - B - v / max * (H - B - T);
   const line = key => rows.map((r, i) => r[key] == null ? "" :
     `${i && rows[i - 1][key] != null ? "L" : "M"}${x(i)},${y(r[key])}`).join("");
   const scored = rows.map((r, i) => [r, i]).filter(([r]) => r.hi != null);
   const band = scored.length ? "M" + scored.map(([r, i]) => `${x(i)},${y(r.hi)}`).join("L") + "L" +
     scored.reverse().map(([r, i]) => `${x(i)},${y(r.lo)}`).join("L") + "Z" : "";
-  let out = "";
+  let out = `<text x="4" y="11">kWh</text>`;
   for (let k = 0; k <= 4; k++) {
     const v = max * k / 4;
     out += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>` +
-           `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v)}</text>`;
+           `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${num(v)}</text>`;
   }
   rows.forEach((r, i) => {
     if (r.ts.slice(11, 13) === "00" && (n < 200 || new Date(r.ts).getDay() === 1))
       out += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${r.ts.slice(5, 10)}</text>`;
-    if (order && r.ts >= order.started && r.ts <= order.last_high)
-      out += `<rect x="${x(i) - 2}" y="4" width="5" height="${H - B - 4}" fill="var(--bad)" opacity=".12"/>`;
   });
+  const hit = order ? rows.map((r, i) => r.ts >= order.started && r.ts <= order.last_high ? i : -1).filter(i => i >= 0) : [];
+  if (hit.length) {
+    const from = x(hit[0]) - 3, to = x(hit[hit.length - 1]) + 3;
+    out += `<rect x="${from}" y="${T}" width="${to - from}" height="${H - B - T}" fill="var(--bad)" opacity=".12"/>` +
+           `<text class="flag" x="${Math.min(Math.max((from + to) / 2, L + 45), W - 45)}" y="11" text-anchor="middle">work order #${order.id}</text>`;
+  }
   out += `<path d="${band}" fill="var(--band)"/>` +
-    `<path d="${line("forecast")}" fill="none" stroke="var(--fc)" stroke-dasharray="4 3"/>` +
-    `<path d="${line("kwh")}" fill="none" stroke="var(--actual)" stroke-width="1.8"/>` +
-    rows.map((r, i) => r.high ? `<circle cx="${x(i)}" cy="${y(r.kwh)}" r="3" fill="var(--bad)"/>` : "").join("");
+    `<path d="${line("forecast")}" fill="none" stroke="var(--fc)" stroke-width="1.4" stroke-dasharray="4 3"/>` +
+    `<path d="${line("kwh")}" fill="none" stroke="var(--actual)" stroke-width="2" stroke-linejoin="round"/>` +
+    rows.map((r, i) => r.high ? `<circle cx="${x(i)}" cy="${y(r.kwh)}" r="3.5" fill="var(--bad)">` +
+      `<title>${when(r.ts)}: ${num(r.kwh)} kWh, forecast ${num(r.forecast)}</title></circle>` : "").join("");
   $("chart").innerHTML = out;
 }
+
+const fact = (label, value) => `<div><span>${label}</span><b>${value}</b></div>`;
 
 async function refresh() {
   const status = await get("/api/status");
   $("source").textContent = status.source;
   $("now").textContent = when(status.now);
+  $("kBuildings").textContent = status.buildings.length;
   if (!building) {
     building = status.buildings[0].id;
     $("building").innerHTML = status.buildings.map(b => `<option>${esc(b.id)}</option>`).join("");
@@ -129,12 +198,34 @@ async function refresh() {
     const end = new Date(order.last_high + "Z"); end.setUTCHours(end.getUTCHours() + 24);
     url += `&end=${end.toISOString().slice(0, 19)}`;
   }
-  drawChart(await get(url), order);
+  const rows = await get(url);
+  drawChart(rows, order);
+  const last = rows[rows.length - 1];
+  $("facts").innerHTML = order ?
+    fact("Excess over forecast", `+${num(order.excess_kwh)} kWh`) + fact("Peak vs forecast", `${order.peak_ratio.toFixed(1)}×`) +
+    fact("First high hour", when(order.started)) + fact("Last high hour", when(order.last_high)) :
+    last ? fact("Latest hour", last.kwh == null ? "–" : `${num(last.kwh)} kWh`) +
+      fact("Forecast", last.forecast == null ? "–" : `${num(last.forecast)} kWh`) +
+      fact("90% band", last.hi == null ? "–" : `${num(last.lo)} to ${num(last.hi)}`) : "";
   $("why").textContent = order ?
-    `Work order #${order.id}: at least 3 hours in a row above the forecast band, ` +
-    `+${Math.round(order.excess_kwh)} kWh in the flagged hours, peak ${order.peak_ratio.toFixed(1)}× forecast ` +
-    `(${when(order.started)} to ${when(order.last_high)}).` : "Latest 7 days.";
+    `Why work order #${order.id}: ${order.building} stayed above its forecast band for at least 3 hours in a row. ` +
+    `Red dots are the unusually high hours.` : "Live view: latest 7 days. Select a work order to see why it was raised.";
 }
+
+// Fixed text plus numbers from the committed metrics file.
+get("/api/metrics").then(m => {
+  const f = m.forecast_median_over_buildings, d = m.detection_on_synthetic_injections;
+  const pct = v => `${Math.round(v * 100)}%`;
+  const stat = (label, value, base) => `<div><dt>${label}</dt><dd>${value}<small>${base}</small></dd></div>`;
+  $("results").innerHTML = `<h2>Measured results <span class="muted">· held-out test quarter, ${m.buildings} buildings</span></h2><dl>` +
+    stat("Forecast MAE (lower is better)", `${f.model.mae_pct.toFixed(1)}%`, `seasonal naive ${f.seasonal_naive.mae_pct.toFixed(1)}%`) +
+    stat("Test hours inside the 90% band", `${(m.band_90_test_coverage * 100).toFixed(1)}%`, "nominal 90%") +
+    stat("Recall on synthetic anomalies", pct(d.model.recall), `seasonal naive ${pct(d.seasonal_naive.recall)}`) +
+    stat("Precision on synthetic anomalies", pct(d.model.precision), `seasonal naive ${pct(d.seasonal_naive.precision)}`) +
+    `</dl><div class="muted">The dataset has no fault labels: recall and precision are measured on ${d.model.events} synthetic ` +
+    `excess-use events added to real test data. About half of alerts match no injected event.</div>`;
+  $("results").hidden = false;
+}).catch(() => {});
 
 $("orders").addEventListener("click", async e => {
   const btn = e.target.closest("button");
@@ -154,8 +245,13 @@ $("live").addEventListener("click", () => { selected = null; refresh(); });
 
 (async function loop() {
   // Skip redraws while a button has focus, so keyboard users do not lose their place.
-  try { if (!$("orders").contains(document.activeElement)) await refresh(); }
-  catch (err) { $("why").textContent = `Cannot reach the server: ${err.message}`; }
+  try {
+    if (!$("orders").contains(document.activeElement)) await refresh();
+    $("health").classList.remove("down");
+  } catch (err) {
+    $("health").classList.add("down");
+    $("why").textContent = `Cannot reach the server: ${err.message}`;
+  }
   setTimeout(loop, 2000);
 })();
 </script>

@@ -145,3 +145,7 @@ def test_finished_replay_restarts_only_in_memory(tmp_path, monkeypatch, in_memor
         while len(resets) < 2 and time.monotonic() < deadline:  # the first reset is the initial load
             time.sleep(0.02)
     assert (len(resets) >= 2) is expected
+
+
+def test_metrics_served_for_results_card(client):
+    assert client.get("/api/metrics").json()["buildings"] == 36

@@ -1,14 +1,26 @@
 # ChillerWatch
 
+**Turns hourly meter readings into work orders, so a chiller stuck on is noticed before the utility bill.**
+
 [![ci](https://github.com/ompatelz/chillerwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/ompatelz/chillerwatch/actions/workflows/ci.yml)
+[![code licence: MIT](https://img.shields.io/badge/code%20licence-MIT-blue)](LICENSE)
 
-Building operators usually learn about a stuck chiller or a schedule override from the utility bill.
-ChillerWatch takes hourly meter readings as they arrive, compares each one with a day-ahead forecast, and
-raises a work order with a chart when use stays unusually high for three hours.
+[![Demo: meter replay, a work order with its chart, acknowledge and close, measured results](docs/demo.gif)](docs/demo.mp4)
 
-![Dashboard with a work order selected](docs/dashboard.png)
+[Watch the demo as MP4](docs/demo.mp4) (about 65 s). It is a screen recording of the app running locally on
+real meter data from the test period, replayed faster than real time.
+Data: [Building Data Genome Project 2](#data-and-licence), CC BY-SA.
 
-*Real meter data from the held-out test period, replayed. The shaded red area is the work order.*
+Each reading is compared with a day-ahead forecast; three unusually high hours in a row raise a work order
+with a chart that shows why.
+
+| Held-out test quarter, 36 buildings | ChillerWatch | Seasonal naive |
+|---|---|---|
+| Forecast MAE (% of mean use, median) | **8.0%** | 11.9% |
+| Recall on synthetic anomalies | **68%** | 54% |
+| Precision on synthetic anomalies | **53%** | 49% |
+
+About half of alerts match no injected event; see [Results](#results) and [Limitations](#limitations).
 
 ## How it works
 
@@ -29,6 +41,10 @@ flowchart LR
 - **Band:** each building's 5th to 95th percentile of forecast error on a calibration quarter.
 - **Alert rule:** hour is above the band *and* more than 3 robust standard deviations above forecast, for
   3 consecutive hours. Only excess use is flagged. Events within 24 hours extend the same open order.
+
+![Dashboard with a work order selected](docs/dashboard.png)
+
+*Real meter data from the held-out test period. The shaded red area is the work order.*
 
 ## Quickstart
 
@@ -127,4 +143,4 @@ Not everything here is MIT:
 | Files | Licence |
 |---|---|
 | Code, tests, configuration | [MIT](LICENSE) |
-| [`src/chillerwatch/artifacts/`](src/chillerwatch/artifacts/) (model, calibration, metrics), [`docs/dashboard.png`](docs/dashboard.png) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), derived from BDG2 ([notice](src/chillerwatch/artifacts/NOTICE.md)) |
+| [`src/chillerwatch/artifacts/`](src/chillerwatch/artifacts/) (model, calibration, metrics), [`docs/dashboard.png`](docs/dashboard.png), [`docs/demo.mp4`](docs/demo.mp4), [`docs/demo.gif`](docs/demo.gif) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), derived from BDG2 ([notice](src/chillerwatch/artifacts/NOTICE.md)) |

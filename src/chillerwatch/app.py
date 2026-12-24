@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
 from .data import load, synthetic
-from .model import Forecaster
+from .model import ARTIFACT_DIR, Forecaster
 from .service import Rejected, Service
 
 STATIC = Path(__file__).parent / "static"
@@ -136,6 +136,10 @@ def create_app(
     @app.get("/")
     def dashboard():
         return FileResponse(STATIC / "index.html")
+
+    @app.get("/api/metrics")
+    def metrics():
+        return FileResponse(ARTIFACT_DIR / "metrics.json")
 
     @app.get("/healthz")
     def healthz():
