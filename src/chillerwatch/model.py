@@ -1,6 +1,7 @@
 """Day-ahead consumption forecast, residual calibration and the anomaly rule."""
 
 import json
+from datetime import datetime
 from pathlib import Path
 
 import lightgbm as lgb
@@ -34,8 +35,13 @@ def features(y: pd.Series, temp: pd.Series, use: str) -> pd.DataFrame:
     )
 
 
-def slots(index: pd.DatetimeIndex) -> np.ndarray:
+def slot(ts: datetime) -> int:
     """0-47: hour of day, weekdays first, then weekends."""
+    return ts.hour + 24 * (ts.weekday() >= 5)
+
+
+def slots(index: pd.DatetimeIndex) -> np.ndarray:
+    """`slot` for a whole index at once."""
     return np.asarray(index.hour + 24 * (index.day_of_week >= 5))
 
 

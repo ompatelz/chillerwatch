@@ -241,7 +241,7 @@ function point(i) {
 
 async function refresh() {
   const mine = ++turn; // a slower, older refresh must not overwrite a newer one
-  const [status, list, recent] = await Promise.all([get("/api/status"), get("/api/work-orders"), get("/api/portfolio")]);
+  const [status, list, recent] = await Promise.all([get("api/status"), get("api/work-orders"), get("api/portfolio")]);
   if (mine !== turn) return;
   orders = list;
   if (first) {
@@ -251,7 +251,7 @@ async function refresh() {
   }
   const order = orders.find(o => o.id === selected);
   if (order) building = order.building;
-  let url = `/api/readings/${encodeURIComponent(building)}?hours=168`;
+  let url = `api/readings/${encodeURIComponent(building)}?hours=168`;
   if (order) {
     // several days of context before the event, one day after
     const end = new Date(order.last_high + "Z"); end.setUTCHours(end.getUTCHours() + 24);
@@ -294,7 +294,7 @@ function pickBuilding(id, scroll) {
 
 async function transition(id, action) {
   try {
-    await get(`/api/work-orders/${id}/${action}`, { method: "POST" });
+    await get(`api/work-orders/${id}/${action}`, { method: "POST" });
     $("problem").hidden = true;
   } catch (err) {
     $("problem").textContent = `Could not update order #${id}: ${err.message}`;
@@ -330,7 +330,7 @@ $("chart").addEventListener("keydown", e => {
 addEventListener("resize", () => drawChart(orders.find(o => o.id === selected)));
 
 // Fixed text plus numbers from the committed metrics file.
-get("/api/metrics").then(m => {
+get("api/metrics").then(m => {
   const f = m.forecast_median_over_buildings, d = m.detection_on_synthetic_injections;
   const pct = v => `${Math.round(v * 100)}%`;
   const measure = (title, pairs, max) => el("div", { class: "measure" }, el("h3", {}, title),

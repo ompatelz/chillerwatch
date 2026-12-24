@@ -13,6 +13,7 @@ from typing import Annotated, Literal
 import pandas as pd
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
@@ -137,6 +138,8 @@ def create_app(
 
     app = FastAPI(title="ChillerWatch", version="0.1.0", lifespan=lifespan)
     app.state.service = service
+    # The dashboard polls every 2 s; the portfolio alone is about 65 kB uncompressed.
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
     @app.middleware("http")

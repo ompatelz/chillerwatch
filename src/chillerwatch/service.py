@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 import numpy as np
 import pandas as pd
 
-from .model import HISTORY_HOURS, Forecaster, band, features, is_high
+from .model import HISTORY_HOURS, Forecaster, band, features, is_high, slot
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS readings (
@@ -116,8 +116,8 @@ class Service:
                 raise Rejected(f"reading must be newer than {latest}")
             scored = scored or self._score(building, ts, temp)
             forecast, lo, hi = scored or (None, None, None)
-            limits = band(cal, pd.DatetimeIndex([ts]))
-            high = bool(scored and is_high((kwh - forecast) / cal["scale"], limits, self.model.threshold)[0])
+            limits = {k: cal[k][slot(ts)] for k in ("hi", "sigma")}
+            high = bool(scored and is_high((kwh - forecast) / cal["scale"], limits, self.model.threshold))
             self.db.execute(
                 "INSERT INTO readings VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (building, ts.isoformat(), kwh, temp, forecast, lo, hi, int(high)),
@@ -224,8 +224,9 @@ class Service:
                 "SELECT building, kwh, hi, high FROM readings WHERE ts>? ORDER BY ts", (since,)
             ):
                 if (tile := out.get(r["building"])) is not None:
-                    tile["kwh"].append(r["kwh"])
-                    tile["hi"].append(r["hi"])
+                    # One decimal is finer than a sparkline pixel, and halves the compressed size.
+                    tile["kwh"].append(None if r["kwh"] is None else round(r["kwh"], 1))
+                    tile["hi"].append(None if r["hi"] is None else round(r["hi"], 1))
                     tile["high"] = bool(r["high"])
         return out
 

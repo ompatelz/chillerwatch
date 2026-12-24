@@ -1,4 +1,6 @@
+import importlib.util
 import time
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -9,7 +11,7 @@ from chillerwatch import app as app_module
 from chillerwatch import service as service_module
 from chillerwatch.app import create_app
 from chillerwatch.data import synthetic
-from chillerwatch.model import band, calibrate, features, is_high, runs
+from chillerwatch.model import band, calibrate, features, is_high, runs, slot, slots
 from chillerwatch.service import Service
 from chillerwatch.train import inject, score_events
 
@@ -44,6 +46,31 @@ def test_band_follows_hour_of_day_and_weekend():
     at = band(cal, pd.DatetimeIndex(["2017-07-03 03:00", "2017-07-03 12:00", "2017-07-01 03:00"]))
     assert len(cal["hi"]) == 48 and at["hi"][0] > at["hi"][1]
     assert at["hi"][2] == cal["hi"][27]  # 1 July 2017 was a Saturday
+
+
+def test_single_slot_matches_vectorised():
+    index = pd.date_range("2017-07-01", periods=24 * 8, freq="h")
+    assert [slot(t) for t in index.to_pydatetime()] == slots(index).tolist()
+
+
+def test_static_demo_is_recorded_from_the_backend(tmp_path):
+    path = Path(__file__).parents[1] / "scripts" / "build_demo.py"
+    spec = importlib.util.spec_from_file_location("build_demo", path)
+    demo = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(demo)
+
+    shot = demo.record(tmp_path, hours=24 * 14, warmup=24)  # no data there: synthetic buildings
+    energy, _, _ = synthetic()
+    building = energy.columns[0]
+    column = shot["series"][building]
+    assert len(column["kwh"]) == demo.LEAD + 24 * 14
+    assert column["kwh"][demo.LEAD] == round(float(energy[building]["2017-10-01 00:00"]), 1)
+    assert column["forecast"][demo.LEAD] is not None and column["forecast"][demo.LEAD - 1] is None
+    assert shot["changes"] and {o["status"] for _, o in shot["changes"]} <= {"open", "cleared"}
+
+    html = demo.page()
+    assert "Content-Security-Policy" in html and "Static demo" in html
+    assert 'src="/' not in html and 'href="/' not in html
 
 
 def test_injection_and_scoring():
@@ -230,3 +257,4 @@ def test_portfolio_and_static_assets(client):
     assert len(wall[building]["kwh"]) == 72 and wall[building]["kwh"][-1] == 12.5
     for name in ("app.js", "app.css", "fonts/barlow-latin-400-normal.woff2", "fonts/OFL.txt"):
         assert client.get(f"/static/{name}").status_code == 200, name
+    assert client.get("/api/portfolio").headers["content-encoding"] == "gzip"

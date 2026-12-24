@@ -1,18 +1,21 @@
 # ChillerWatch
 
-**Turns hourly meter readings into work orders, so a chiller stuck on is noticed before the utility bill.**
+**ChillerWatch tells you which building is wasting power, from its hourly meter readings, before the utility bill does.**
+
+### [▶ Open the live demo](https://ompatelz.github.io/chillerwatch/)
+
+A static page replaying historical 2017 meter data (not a live building): click a building, read why it was flagged,
+acknowledge or close the work order. Nothing to install, and your clicks stay in your browser tab.
 
 [![ci](https://github.com/ompatelz/chillerwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/ompatelz/chillerwatch/actions/workflows/ci.yml)
 [![code licence: MIT](https://img.shields.io/badge/code%20licence-MIT-blue)](LICENSE)
 
-[![Demo: the building wall, a work order with its chart and explanation, acknowledge, measured results](docs/demo.gif)](docs/demo.mp4)
+[![A work order: hourly use leaves the forecast band, with estimated excess kWh and Acknowledge and Close buttons](docs/dashboard.png)](https://ompatelz.github.io/chillerwatch/)
 
-[Watch the demo as MP4](docs/demo.mp4) (about 65 s). It is a screen recording of the app running locally on
-real meter data from the test period, replayed faster than real time.
-Data: [Building Data Genome Project 2](#data-and-licence), CC BY-SA.
+*Real meter data from the held-out test period, replayed. Excess kWh is an estimate (actual minus forecast).
+Data: [Building Data Genome Project 2](#data-and-licence), CC BY-SA. [Screen recording](docs/demo.mp4) (about 65 s).*
 
-Each reading is compared with a day-ahead forecast; four unusually high hours in a row raise a work order
-with a chart that shows why.
+## Measured results
 
 | Held-out test quarter, 36 buildings | ChillerWatch | Seasonal naive |
 |---|---|---|
@@ -22,6 +25,9 @@ with a chart that shows why.
 
 More than a third of alerts still match no injected event; see [Results](#results) and
 [Limitations](#limitations).
+
+Each reading is compared with a day-ahead forecast; four unusually high hours in a row raise a work order
+with a chart that shows why.
 
 ## How it works
 
@@ -35,11 +41,6 @@ More than a third of alerts still match no injected event; see [Results](#result
   4 consecutive hours. Only excess use is flagged. Events within 24 hours extend the same open order.
 - **Clearing:** an order nobody acknowledges is marked *cleared* once 72 hours pass without another flagged
   run, so old alerts do not keep a building amber.
-
-![The full dashboard: a wall of 36 building tiles, a chart with a work order, its explanation and the measured results](docs/dashboard.png)
-
-*Real meter data from the held-out test period, replayed. Amber marks work orders and unusually high hours.
-The wall shows each building's last 72 hours; excess kWh is an estimate (actual minus forecast).*
 
 ## Quickstart
 
@@ -141,13 +142,20 @@ Full numbers: [metrics.json](src/chillerwatch/artifacts/metrics.json).
 
 ## Deploy
 
-`Dockerfile` downloads the data sample at build time (`--build-arg FETCH_DATA=0` for synthetic data) and runs
+**Live demo (static):** [pages.yml](.github/workflows/pages.yml) downloads the data sample, runs the real service over
+the first three weeks of the test quarter ([scripts/build_demo.py](scripts/build_demo.py)) and publishes the dashboard
+with that recording to GitHub Pages. The page opens one week in, advances one meter hour per second and starts over
+after about 6 minutes. There is no server: [demo.js](demo/demo.js) answers the dashboard's requests in the browser,
+and the intake API is not part of it. To build it locally: `uv run python scripts/build_demo.py` (writes `dist/demo`).
+
+**Server:** `Dockerfile` downloads the data sample at build time (`--build-arg FETCH_DATA=0` for synthetic data) and runs
 as a non-root user. [render.yaml](render.yaml) targets Render's free plan (512 MB). Not deployed yet.
 
-Measured on a Windows laptop, not on Linux or Render: the server answers about 10 s after starting, the
-168-hour warm-up finishes about 5 s later, and memory peaked at 182 MB while replaying the test
-quarter. A small shared CPU will be several times slower. Responses carry a Content-Security-Policy and the
-usual security headers.
+Measured on a Windows laptop, not on Linux or Render: the server answers 10 to 13 s after starting (mostly importing
+libraries) and the 168-hour warm-up finishes 3 to 4 s later (it was 6 to 11 s). One dashboard poll, every 2 s, is
+about 19 kB compressed (93 kB before). Memory peaked at 182 MB while replaying the test quarter (measured before
+those two changes). A small shared CPU will be several times slower. Responses carry a Content-Security-Policy and
+the usual security headers.
 
 ## Data and licence
 
@@ -158,6 +166,8 @@ Meter, weather and building metadata come from the
 The upstream `LICENSE` file is Creative Commons Attribution-ShareAlike: its heading says "4.0 Unported"
 while the body reads like the 3.0 Unported text. Because of that ambiguity **no raw data is committed here**;
 it is downloaded from the source.
+The live demo publishes a rounded three-week excerpt of the 36 sampled buildings, with forecasts, under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
 
 Not everything here is MIT:
 
@@ -165,4 +175,4 @@ Not everything here is MIT:
 |---|---|
 | Code, tests, configuration | [MIT](LICENSE) |
 | [`static/fonts/`](src/chillerwatch/static/fonts/) (Barlow, latin subset from [Fontsource](https://fontsource.org)) | [SIL Open Font License 1.1](src/chillerwatch/static/fonts/OFL.txt) |
-| [`src/chillerwatch/artifacts/`](src/chillerwatch/artifacts/) (model, calibration, metrics), [`docs/dashboard.png`](docs/dashboard.png), [`docs/demo.mp4`](docs/demo.mp4), [`docs/demo.gif`](docs/demo.gif) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), derived from BDG2 ([notice](src/chillerwatch/artifacts/NOTICE.md)) |
+| [`src/chillerwatch/artifacts/`](src/chillerwatch/artifacts/) (model, calibration, metrics), the live demo's `snapshot.json`, [`docs/dashboard.png`](docs/dashboard.png), [`docs/demo.mp4`](docs/demo.mp4) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), derived from BDG2 ([notice](src/chillerwatch/artifacts/NOTICE.md)) |
