@@ -224,8 +224,11 @@ def create_app(
         order_id: Annotated[int, Field(ge=1, le=2**31)],
         action: Literal["ack", "close"],
         session: Visitor,
+        x_session: Annotated[str, Header()] = "",
     ):
-        if demo and not session:
+        # Required even with a shared database: another website cannot add a custom header to a
+        # cross-site POST without a CORS preflight, which this app does not grant.
+        if not x_session or (demo and not session):
             raise HTTPException(400, "send an X-Session header (8-64 letters, digits or dashes)")
         return service.transition(order_id, action, session)
 
