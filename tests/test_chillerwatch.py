@@ -1,5 +1,6 @@
 import importlib.util
 import time
+from datetime import timedelta
 from pathlib import Path
 
 import numpy as np
@@ -280,3 +281,23 @@ def test_whatif_panel_matches_the_evaluation_code():
     assert sum(a[4] for a in stored["alerts"]) / len(stored["alerts"]) == expected["precision"]
     # What is still ahead at the alert can never exceed what the fault added.
     assert all(v <= f[4] for v, f in zip(stored["ahead"], data["faults"], strict=True))
+
+
+def test_open_order_share_falls_when_old_orders_are_cleared(monkeypatch):
+    path = Path(__file__).parents[1] / "scripts" / "reproduce_readme.py"
+    spec = importlib.util.spec_from_file_location("reproduce_readme", path)
+    repro = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(repro)
+
+    energy, temp, info = synthetic()
+    energy, temp = energy.loc[:"2017-10-21", energy.columns[:2]], temp.loc[:"2017-10-21", energy.columns[:2]]
+    model = Forecaster.load()
+    before = slice(None, "2017-09-30 23:00")
+    cals = {b: model.building(b, energy[b].loc[before], temp[b].loc[before], info.use[b]) for b in energy}
+    share = [
+        repro.open_share(energy, temp, info.use, model, cals, model.min_run, timedelta(hours=h))
+        for h in (72, 10**5)
+    ]
+    assert 0 < share[0] < share[1] <= 1
+    assert model.min_run == model.meta["min_run"]
+    assert service_module.CLEAR_AFTER.days == 3

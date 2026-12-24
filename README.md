@@ -61,6 +61,7 @@ Skip `fetch` to run on **synthetic** demo buildings instead (the dashboard says 
 
 ```bash
 uv run chillerwatch train   # rebuilds the model and metrics from ./data (about 2 minutes on a laptop)
+uv run python scripts/reproduce_readme.py   # previous-rule, ten-seed and open-order figures
 uv run pytest
 ```
 
@@ -110,16 +111,21 @@ threshold and the number of hours were chosen on 2017-07 to 09 only, separately 
 | Previous rule | 45% | 71% | 85% |
 
 The current rule is a trade: fewer false alarms, and some small (+20%) events that the previous rule caught
-are now missed. Averaged over ten sets of injected events instead of one, the previous rule gives 67% recall
-and 52% precision, the current one 64% and 62%.
+are now missed. Averaged over ten sets of injected events (seeds 0 to 9) instead of one, the previous rule gives
+67% recall and 52% precision, the current one 65% and 62%.
 
 Replaying the test quarter without injected events and without anyone touching the orders, a building had
-an open order 73% of the time under the previous version and 12% now. Most of that drop comes from clearing
-old orders, not from better detection.
+an open order 73% of the time under the previous version and 11% now. Most of that drop comes from clearing
+old orders, not from better detection: clearing alone takes the previous rule to 18%, while the current rule
+without clearing is at 51%.
 
-The hour-of-day band and the rule were picked from a few hundred variants by F1 on the calibration quarter,
-which also fits the bands, so validation scores (F1 0.67) are optimistic next to test (0.63). The test
-quarter took no part in the choice, but results for the previous rule on it had already been seen.
+The hour-of-day band was chosen on the calibration quarter, which also fits the bands, and the rule is the best
+F1 there of 28 threshold and hour combinations, so validation scores (F1 0.67) are optimistic next to test
+(0.63). The test quarter took no part in the choice, but results for the previous rule on it had already been
+seen.
+
+The previous-rule rows, the ten-seed averages, the open-order shares and the validation F1 are recomputed by
+[scripts/reproduce_readme.py](scripts/reproduce_readme.py) (needs `fetch`; about 90 s on a laptop).
 
 \*An alert counts as correct only if it overlaps an injected event. Some "unmatched" alerts are probably
 real unusual use in the raw data, but that cannot be verified, so they count against precision.
