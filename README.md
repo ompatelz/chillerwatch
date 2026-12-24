@@ -101,7 +101,11 @@ Full numbers: [metrics.json](src/chillerwatch/artifacts/metrics.json).
 - New buildings need about four weeks of history plus calibration; the intake API only accepts the
   buildings loaded at startup.
 - One process with SQLite. The default database is in memory, so a restart starts the replay again.
-- Work order buttons have no authentication. `API_KEY` protects only the intake endpoint.
+- Work order buttons have no authentication; `API_KEY` protects only the intake endpoint. With the default
+  in-memory database the replay starts over when it reaches the end of the data, which also undoes visitors'
+  clicks. Add real authentication before using this with real work orders.
+- The meter data is the dataset's `cleaned` file, with outliers already removed by its authors, and only
+  buildings with more than 97% of hours present were sampled. A raw meter feed would be noisier.
 
 ## Deploy
 
@@ -116,5 +120,11 @@ Meter, weather and building metadata come from the
 
 The upstream `LICENSE` file is Creative Commons Attribution-ShareAlike: its heading says "4.0 Unported"
 while the body reads like the 3.0 Unported text. Because of that ambiguity **no raw data is committed here**;
-it is downloaded from the source. The trained model, its calibration file and the screenshot are derived
-from that data, so treat them as CC BY-SA with the attribution above. The code is [MIT](LICENSE).
+it is downloaded from the source.
+
+Not everything here is MIT:
+
+| Files | Licence |
+|---|---|
+| Code, tests, configuration | [MIT](LICENSE) |
+| [`src/chillerwatch/artifacts/`](src/chillerwatch/artifacts/) (model, calibration, metrics), [`docs/dashboard.png`](docs/dashboard.png) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), derived from BDG2 ([notice](src/chillerwatch/artifacts/NOTICE.md)) |

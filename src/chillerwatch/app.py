@@ -11,7 +11,8 @@ from pathlib import Path
 from typing import Annotated, Literal
 
 import pandas as pd
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
@@ -22,6 +23,7 @@ from .service import Rejected, Service
 STATIC = Path(__file__).parent / "static"
 REPLAY_START = pd.Timestamp("2017-10-01")  # first hour of the test period: unseen by training
 SEED_DAYS = 29
+MAX_BODY = 4096  # a reading is about 150 bytes
 log = logging.getLogger("chillerwatch")
 
 
@@ -52,10 +54,16 @@ def build(data_dir: Path, db_path: str, model: Forecaster):
     }
     service = Service(model, buildings, db_path)
     history = slice(REPLAY_START - timedelta(days=SEED_DAYS), before)
-    for b in energy:
-        service.seed(b, energy[b].loc[history], temp[b].loc[history])
+
+    def restart():
+        """Drop readings and work orders and load the history again."""
+        service.reset()
+        for b in energy:
+            service.seed(b, energy[b].loc[history], temp[b].loc[history])
+
+    restart()
     source = "Building Data Genome Project 2 (real meters, replayed)" if real else "SYNTHETIC demo data"
-    return service, energy.loc[REPLAY_START:], temp.loc[REPLAY_START:], source
+    return service, restart, energy.loc[REPLAY_START:], temp.loc[REPLAY_START:], source
 
 
 def replay_hour(service: Service, ts: pd.Timestamp, energy: pd.Series, temp: pd.Series) -> None:
@@ -74,15 +82,20 @@ def create_app(
     seconds = float(os.getenv("REPLAY_SECONDS_PER_HOUR", "1.0"))
     warmup = int(os.getenv("REPLAY_WARMUP_HOURS", "168"))
     api_key = os.getenv("API_KEY", "")
-    service, energy, temp, source = build(data_dir, db_path, Forecaster.load())
+    service, restart, energy, temp, source = build(data_dir, db_path, Forecaster.load())
 
     async def run_replay():
-        for i, ts in enumerate(energy.index):
-            try:
-                await asyncio.to_thread(replay_hour, service, ts, energy.loc[ts], temp.loc[ts])
-            except Exception:
-                log.exception("replay failed at %s", ts)
-            await asyncio.sleep(0 if i < warmup else seconds)
+        while True:
+            for i, ts in enumerate(energy.index):
+                try:
+                    await asyncio.to_thread(replay_hour, service, ts, energy.loc[ts], temp.loc[ts])
+                except Exception:
+                    log.exception("replay failed at %s", ts)
+                await asyncio.sleep(0 if i < warmup else seconds)
+            # Start over, so visitors' acknowledge/close clicks do not last. Never wipe a database file.
+            if db_path != ":memory:":
+                return
+            await asyncio.to_thread(restart)
 
     @asynccontextmanager
     async def lifespan(_app):
@@ -93,6 +106,20 @@ def create_app(
 
     app = FastAPI(title="ChillerWatch", version="0.1.0", lifespan=lifespan)
     app.state.service = service
+
+    @app.middleware("http")
+    async def limit_body(request: Request, call_next):
+        # The body is read into memory before the API key is checked, so cap it here.
+        headers = request.headers
+        if "transfer-encoding" in headers or int(headers.get("content-length", 0)) > MAX_BODY:
+            return JSONResponse({"detail": "request body too large or unsized"}, status_code=413)
+        return await call_next(request)
+
+    @app.exception_handler(RequestValidationError)
+    def invalid(_req, exc):
+        # The default handler echoes the input, and crashes on NaN or Infinity.
+        errors = [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()]
+        return JSONResponse({"detail": errors}, status_code=422)
 
     def check_key(x_api_key: Annotated[str, Header()] = ""):
         if api_key and not secrets.compare_digest(x_api_key.encode(), api_key.encode()):

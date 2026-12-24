@@ -1,11 +1,15 @@
+import time
+
 import numpy as np
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
+from chillerwatch import app as app_module
 from chillerwatch.app import create_app
 from chillerwatch.data import synthetic
 from chillerwatch.model import features, is_high, runs
+from chillerwatch.service import Service
 from chillerwatch.train import inject, score_events
 
 
@@ -111,3 +115,33 @@ def test_api_key_guards_intake(tmp_path, monkeypatch):
         assert c.post("/api/readings", json=body).status_code == 401
         assert c.post("/api/readings", json=body, headers={"X-API-Key": "test-only"}).status_code == 201
         assert c.get("/").status_code == 200
+
+
+@pytest.mark.parametrize("number", ["NaN", "Infinity", "1e400"])
+def test_non_finite_number_is_a_422_not_a_crash(client, number):
+    body = f'{{"building_id":"x","timestamp":"2017-10-01T00:00:00","kwh":{number}}}'
+    r = client.post("/api/readings", content=body, headers={"content-type": "application/json"})
+    assert r.status_code == 422
+
+
+def test_large_or_unsized_body_rejected(client):
+    assert client.post("/api/readings", content=b"x" * 5000).status_code == 413
+    assert client.post("/api/readings", content=iter([b"x"])).status_code == 413
+
+
+@pytest.mark.parametrize(("in_memory", "expected"), [(True, True), (False, False)])
+def test_finished_replay_restarts_only_in_memory(tmp_path, monkeypatch, in_memory, expected):
+    energy, temp, info = synthetic()
+    short = slice(None, "2017-10-01 01:00")
+    monkeypatch.setattr(app_module, "synthetic", lambda: (energy.loc[short], temp.loc[short], info))
+    monkeypatch.setenv("REPLAY_SECONDS_PER_HOUR", "0.01")
+    monkeypatch.setenv("REPLAY_WARMUP_HOURS", "0")
+    resets = []
+    real_reset = Service.reset
+    monkeypatch.setattr(Service, "reset", lambda self: (resets.append(1), real_reset(self)))
+    db = ":memory:" if in_memory else str(tmp_path / "cw.db")
+    with TestClient(create_app(tmp_path, db_path=db, replay=True)):
+        deadline = time.monotonic() + 3
+        while len(resets) < 2 and time.monotonic() < deadline:  # the first reset is the initial load
+            time.sleep(0.02)
+    assert (len(resets) >= 2) is expected

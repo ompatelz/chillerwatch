@@ -36,6 +36,11 @@ class Service:
     def _rows(self, sql: str, *args) -> list[dict]:
         return [dict(r) for r in self.db.execute(sql, args)]
 
+    def reset(self) -> None:
+        with self.lock, self.db:
+            self.db.execute("DELETE FROM readings")
+            self.db.execute("DELETE FROM work_orders")
+
     def seed(self, building: str, energy: pd.Series, temp: pd.Series) -> None:
         """Load unscored history so the first live reading has its lags."""
         with self.lock, self.db:
