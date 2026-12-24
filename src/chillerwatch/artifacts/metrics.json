@@ -1,0 +1,46 @@
+{
+  "buildings": 36,
+  "train": "2016-01-01 to 2017-06-30",
+  "calibration": "2017-07-01 to 2017-09-30",
+  "test": "2017-10-01 to 2017-12-31",
+  "forecast_median_over_buildings": {
+    "model": {
+      "mae_pct": 8.00078633968922,
+      "cvrmse_pct": 12.427123103665803
+    },
+    "seasonal_naive": {
+      "mae_pct": 11.903089134793344,
+      "cvrmse_pct": 18.335830874219322
+    }
+  },
+  "buildings_where_model_beats_naive_mae": 35,
+  "band_90_test_coverage": 0.8717604840397488,
+  "detection_on_synthetic_injections": {
+    "model": {
+      "threshold_sigma": 3.0,
+      "precision": 0.5277777777777778,
+      "recall": 0.6759259259259259,
+      "f1": 0.5927350427350427,
+      "unmatched_alerts_per_building_week": 0.4670893719806763,
+      "recall_by_increase": {
+        "+20%": 0.4537037037037037,
+        "+40%": 0.7070707070707071,
+        "+70%": 0.8547008547008547
+      },
+      "events": 324
+    },
+    "seasonal_naive": {
+      "threshold_sigma": 3.0,
+      "precision": 0.4900497512437811,
+      "recall": 0.5432098765432098,
+      "f1": 0.5152622975182047,
+      "unmatched_alerts_per_building_week": 0.43327294685990336,
+      "recall_by_increase": {
+        "+20%": 0.3055555555555556,
+        "+40%": 0.5252525252525253,
+        "+70%": 0.7777777777777778
+      },
+      "events": 324
+    }
+  }
+}
