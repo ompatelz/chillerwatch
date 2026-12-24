@@ -11,36 +11,30 @@
 real meter data from the test period, replayed faster than real time.
 Data: [Building Data Genome Project 2](#data-and-licence), CC BY-SA.
 
-Each reading is compared with a day-ahead forecast; three unusually high hours in a row raise a work order
+Each reading is compared with a day-ahead forecast; four unusually high hours in a row raise a work order
 with a chart that shows why.
 
 | Held-out test quarter, 36 buildings | ChillerWatch | Seasonal naive |
 |---|---|---|
 | Forecast MAE (% of mean use, median) | **8.0%** | 11.9% |
-| Recall on synthetic anomalies | **68%** | 54% |
-| Precision on synthetic anomalies | **53%** | 49% |
+| Recall on synthetic anomalies | **64%** | 52% |
+| Precision on synthetic anomalies | **63%** | 52% |
 
-About half of alerts match no injected event; see [Results](#results) and [Limitations](#limitations).
+More than a third of alerts still match no injected event; see [Results](#results) and
+[Limitations](#limitations).
 
 ## How it works
 
-```mermaid
-flowchart LR
-  R[Replay task<br>stored meter data] --> I
-  C[Any client<br>POST /api/readings] --> I[Intake: validate]
-  I --> F[LightGBM day-ahead forecast<br>+ calibrated 90% band]
-  F --> D{Above band and > 3 sigma<br>for 3 hours?}
-  D -->|yes| W[Open or extend work order]
-  I --> DB[(SQLite)]
-  W --> DB
-  DB --> A[FastAPI] --> U[Dashboard<br>polls every 2 s]
-```
+![Data flow: replayed or posted meter readings are validated, forecast with a 90% band and checked by the alert rule; four high hours in a row open or extend a work order, stored in SQLite and served by FastAPI to the dashboard](docs/architecture.svg)
 
 - **Forecast:** one LightGBM model across all buildings. Inputs are calendar, outdoor temperature, building
   type and consumption at least 24 hours old, so an ongoing fault does not immediately become "normal".
-- **Band:** each building's 5th to 95th percentile of forecast error on a calibration quarter.
+- **Band:** each building's 5th to 95th percentile of forecast error on a calibration quarter, separately
+  for each hour of the day on weekdays and on weekends (each averaged with the building's all-hours value).
 - **Alert rule:** hour is above the band *and* more than 3 robust standard deviations above forecast, for
-  3 consecutive hours. Only excess use is flagged. Events within 24 hours extend the same open order.
+  4 consecutive hours. Only excess use is flagged. Events within 24 hours extend the same open order.
+- **Clearing:** an order nobody acknowledges is marked *cleared* once 72 hours pass without another flagged
+  run, so old alerts do not keep a building amber.
 
 ![The full dashboard: a wall of 36 building tiles, a chart with a work order, its explanation and the measured results](docs/dashboard.png)
 
@@ -64,7 +58,8 @@ uv run chillerwatch train   # rebuilds the model and metrics from ./data (about 
 uv run pytest
 ```
 
-Settings are listed in [.env.example](.env.example) (set them as environment variables). API docs are at `/docs`.
+Settings are listed in [.env.example](.env.example) (set them as environment variables). API docs are at `/docs` (FastAPI's page, which loads
+Swagger UI from the jsDelivr CDN; the dashboard itself loads nothing from other hosts).
 
 ```bash
 curl -X POST http://127.0.0.1:8000/api/readings -H "Content-Type: application/json" \
@@ -84,24 +79,38 @@ training-period use; values are the median over buildings.
 | ChillerWatch | **8.0%** | **12.4%** |
 | Seasonal naive | 11.9% | 18.3% |
 
-The model has lower MAE than the baseline in 35 of 36 buildings. The nominal 90% band covered **87.2%** of
+The model has lower MAE than the baseline in 35 of 36 buildings. The nominal 90% band covered **86.5%** of
 test hours.
 
 ### Anomaly detection (on synthetic anomalies)
 
 The dataset has no fault labels. To measure detection, **synthetic** excess-use events (+20, +40 or +70%
-for 4 to 24 hours, one per building per 10 days, 324 in total) were added to the real test data. The same
-rule was run on both forecasts, with each threshold chosen on the calibration quarter.
+for 4 to 24 hours, one per building per 10 days, 324 in total) were added to the real test data. The
+threshold and the number of hours were chosen on 2017-07 to 09 only, separately for both forecasts.
 
-| Detector | Recall | Precision* | Unmatched alerts per building-week |
+| Test quarter | Recall | Precision* | Unmatched alerts per building-week |
 |---|---|---|---|
-| ChillerWatch | **68%** | **53%** | 0.47 |
-| Seasonal naive | 54% | 49% | 0.43 |
+| ChillerWatch | **64%** | **63%** | 0.29 |
+| Seasonal naive, same band and selection | 52% | 52% | 0.36 |
+| ChillerWatch, previous rule (one band per building, 3 hours) | 68% | 53% | 0.47 |
 
 | Recall by size | +20% | +40% | +70% |
 |---|---|---|---|
-| ChillerWatch | 45% | 71% | 85% |
-| Seasonal naive | 31% | 53% | 78% |
+| ChillerWatch | 39% | 70% | 83% |
+| Seasonal naive | 26% | 51% | 78% |
+| Previous rule | 45% | 71% | 85% |
+
+The current rule is a trade: fewer false alarms, and some small (+20%) events that the previous rule caught
+are now missed. Averaged over ten sets of injected events instead of one, the previous rule gives 67% recall
+and 52% precision, the current one 64% and 62%.
+
+Replaying the test quarter without injected events and without anyone touching the orders, a building had
+an open order 73% of the time under the previous version and 12% now. Most of that drop comes from clearing
+old orders, not from better detection.
+
+The hour-of-day band and the rule were picked from a few hundred variants by F1 on the calibration quarter,
+which also fits the bands, so validation scores (F1 0.67) are optimistic next to test (0.63). The test
+quarter took no part in the choice, but results for the previous rule on it had already been seen.
 
 \*An alert counts as correct only if it overlaps an injected event. Some "unmatched" alerts are probably
 real unusual use in the raw data, but that cannot be verified, so they count against precision.
@@ -110,7 +119,7 @@ Full numbers: [metrics.json](src/chillerwatch/artifacts/metrics.json).
 
 ## Limitations
 
-- About half of alerts did not match an injected event. This is a triage aid, not a fault diagnosis.
+- More than a third of alerts did not match an injected event. This is a triage aid, not a fault diagnosis.
 - Injected events are simple multipliers; real faults can be subtler or shaped differently.
 - A fault lasting more than a day enters the lag features and slowly looks normal. Low use is never flagged.
 - Holidays are not modelled. The forecast uses the observed outdoor temperature; a true day-ahead forecast
@@ -119,15 +128,23 @@ Full numbers: [metrics.json](src/chillerwatch/artifacts/metrics.json).
   buildings loaded at startup.
 - One process with SQLite. The default database is in memory, so a restart starts the replay again.
 - Work order buttons have no authentication; `API_KEY` protects only the intake endpoint. With the default
-  in-memory database the replay starts over when it reaches the end of the data, which also undoes visitors'
-  clicks. Add real authentication before using this with real work orders.
+  in-memory database (the public demo) **acknowledge and close change only the clicking browser's view**,
+  for the 200 most recently active browsers, and are forgotten when the replay restarts. A visitor can
+  push others out of that list but cannot change what they see otherwise. With `DB_PATH` set to a file the
+  buttons change the shared database for everyone: put real authentication in front before doing that.
+- There is no request rate limit.
 - The meter data is the dataset's `cleaned` file, with outliers already removed by its authors, and only
   buildings with more than 97% of hours present were sampled. A raw meter feed would be noisier.
 
 ## Deploy
 
 `Dockerfile` downloads the data sample at build time (`--build-arg FETCH_DATA=0` for synthetic data) and runs
-as a non-root user. [render.yaml](render.yaml) targets Render's free plan. Not deployed yet.
+as a non-root user. [render.yaml](render.yaml) targets Render's free plan (512 MB). Not deployed yet.
+
+Measured on a Windows laptop, not on Linux or Render: the server answers about 10 s after starting, the
+168-hour warm-up finishes about 5 s later, and memory peaked at 182 MB while replaying most of the test
+quarter. A small shared CPU will be several times slower. Responses carry a Content-Security-Policy and the
+usual security headers.
 
 ## Data and licence
 

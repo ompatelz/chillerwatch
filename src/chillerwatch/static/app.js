@@ -11,8 +11,20 @@ let building = null, orders = [], rows = [], cursor = null, first = true, turn =
 let seen = null; // order ids already shown, to highlight new ones
 const tiles = new Map(), items = new Map();
 
-async function get(url, options) {
-  const res = await fetch(url, options);
+// Names this browser, so that on the public demo acknowledge and close change only your own view.
+function sessionId() {
+  const fresh = () => Array.from(crypto.getRandomValues(new Uint32Array(4)), n => n.toString(16)).join("-");
+  try {
+    if (!localStorage.session) localStorage.session = fresh();
+    return localStorage.session;
+  } catch {
+    return fresh(); // storage blocked: lasts until the page is closed
+  }
+}
+const session = sessionId();
+
+async function get(url, options = {}) {
+  const res = await fetch(url, { ...options, headers: { "X-Session": session } });
   if (!res.ok) throw new Error((await res.json()).detail || res.status);
   return res.json();
 }
@@ -83,7 +95,7 @@ function flash(node) {
 }
 
 function drawTotals() {
-  const unclosed = orders.filter(o => o.status !== "closed");
+  const unclosed = orders.filter(o => o.status === "open" || o.status === "acknowledged");
   $("kOpen").textContent = orders.filter(o => o.status === "open").length;
   $("kAck").textContent = orders.filter(o => o.status === "acknowledged").length;
   $("kExcess").textContent = num(unclosed.reduce((s, o) => s + o.excess_kwh, 0));
@@ -129,7 +141,7 @@ function drawWhy(order) {
   if (!order) {
     box.replaceChildren(el("h3", {}, "Why was it flagged?"),
       el("p", {}, orders.length ? "Select a work order to see the hours and numbers behind it."
-        : "A work order opens after 3 hours in a row above the forecast band."));
+        : "A work order opens after 4 hours in a row above the forecast band."));
     return;
   }
   const actions = el("div", { class: "actions" });
@@ -144,9 +156,11 @@ function drawWhy(order) {
     el("span", { class: `tag ${order.status}` }, order.status),
     el("h3", {}, `#${order.id} ${names(order.building)[0]}`),
     el("p", { class: "big" }, `+${num(order.excess_kwh)} `, el("small", {}, "kWh estimated excess")),
-    el("p", {}, `${hits.length} hours between `, date(order.started), " and ", date(order.last_high), " were above the 90% band and more than 3 robust standard deviations over forecast."),
+    el("p", {}, `${hits.length} hours between `, date(order.started), " and ", date(order.last_high), " were above the 90% band for that time of day and more than 3 robust standard deviations over forecast."),
     ...(worst ? [el("p", {}, "Largest gap at ", date(worst.ts), `: ${num(worst.kwh)} kWh used, ${num(worst.forecast)} forecast, ` +
       `band top ${num(worst.hi)}. Peak ratio ${order.peak_ratio.toFixed(1)}×.`)] : []),
+    ...(order.status === "cleared" ? [el("p", {}, "Cleared automatically: nobody took it up and the building had no " +
+      "flagged run for 3 days. It no longer counts as open.")] : []),
     el("p", {}, "Excess is actual minus forecast, so it is an estimate. This is a prompt to check the plant, not a diagnosis."),
     actions);
   if (focused) actions.querySelector("button")?.focus({ preventScroll: true });
@@ -247,6 +261,7 @@ async function refresh() {
   if (mine !== turn) return;
   rows = series;
   $("source").textContent = `Source: ${status.source}.`;
+  $("private").hidden = !status.private_clicks;
   $("now").textContent = when(status.now);
   $("kBuildings").textContent = status.buildings.length;
   drawTotals();

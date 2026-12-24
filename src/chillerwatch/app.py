@@ -25,6 +25,21 @@ STATIC = Path(__file__).parent / "static"
 REPLAY_START = pd.Timestamp("2017-10-01")  # first hour of the test period: unseen by training
 SEED_DAYS = 29
 MAX_BODY = 4096  # a reading is about 150 bytes
+HEADERS = {
+    "Content-Security-Policy": "default-src 'self'; img-src 'self' data:; object-src 'none'; "
+    "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Permissions-Policy": "camera=(), geolocation=(), microphone=()",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Strict-Transport-Security": "max-age=31536000",
+}
+DOCS_HEADERS = HEADERS | {
+    "Content-Security-Policy": "default-src 'self'; script-src 'self' 'unsafe-inline' cdn.jsdelivr.net; "
+    "style-src 'self' 'unsafe-inline' cdn.jsdelivr.net; img-src 'self' data: fastapi.tiangolo.com; "
+    "frame-ancestors 'none'"
+}
 log = logging.getLogger("chillerwatch")
 
 
@@ -63,16 +78,25 @@ def build(data_dir: Path, db_path: str, model: Forecaster):
             service.seed(b, energy[b].loc[history], temp[b].loc[history])
 
     restart()
+
+    def forecasts(hours: pd.DatetimeIndex) -> dict:
+        """Forecasts for these replay hours in one model call per building, so warm-up takes seconds."""
+        span = slice(hours[0] - timedelta(days=SEED_DAYS), hours[-1])
+        return {b: service.batch_scores(b, energy[b].loc[span], temp[b].loc[span]) for b in energy}
+
     source = "Building Data Genome Project 2 (real meters, replayed)" if real else "SYNTHETIC demo data"
-    return service, restart, energy.loc[REPLAY_START:], temp.loc[REPLAY_START:], source
+    return service, restart, energy.loc[REPLAY_START:], temp.loc[REPLAY_START:], forecasts, source
 
 
-def replay_hour(service: Service, ts: pd.Timestamp, energy: pd.Series, temp: pd.Series) -> None:
+def replay_hour(service: Service, ts: pd.Timestamp, energy: pd.Series, temp: pd.Series, scores: dict) -> None:
     for b, kwh in energy.dropna().items():
         t = temp[b]
         # Rejected: already ingested (restart on an existing database, or posted by a client).
         with contextlib.suppress(Rejected):
-            service.ingest(b, ts.to_pydatetime(), float(kwh), None if pd.isna(t) else float(t))
+            at = ts.to_pydatetime()
+            # A POSTed reading changes this building's history, so its stored forecasts no longer apply.
+            scored = None if b in service.posted else scores.get(b, {}).get(at)
+            service.ingest(b, at, float(kwh), None if pd.isna(t) else float(t), scored)
 
 
 def create_app(
@@ -83,18 +107,24 @@ def create_app(
     seconds = float(os.getenv("REPLAY_SECONDS_PER_HOUR", "1.0"))
     warmup = int(os.getenv("REPLAY_WARMUP_HOURS", "168"))
     api_key = os.getenv("API_KEY", "")
-    service, restart, energy, temp, source = build(data_dir, db_path, Forecaster.load())
+    # The in-memory database is the public demo: each browser gets its own acknowledge/close state.
+    demo = db_path == ":memory:"
+    service, restart, energy, temp, forecasts, source = build(data_dir, db_path, Forecaster.load())
 
     async def run_replay():
+        scores = {}  # an hour without a stored forecast is scored one reading at a time
         while True:
             for i, ts in enumerate(energy.index):
                 try:
-                    await asyncio.to_thread(replay_hour, service, ts, energy.loc[ts], temp.loc[ts])
+                    if i in (0, warmup):  # the warm-up hours first, so the dashboard fills at once
+                        hours = energy.index[i : warmup if i < warmup else None]
+                        scores = await asyncio.to_thread(forecasts, hours)
+                    await asyncio.to_thread(replay_hour, service, ts, energy.loc[ts], temp.loc[ts], scores)
                 except Exception:
                     log.exception("replay failed at %s", ts)
                 await asyncio.sleep(0 if i < warmup else seconds)
             # Start over, so visitors' acknowledge/close clicks do not last. Never wipe a database file.
-            if db_path != ":memory:":
+            if not demo:
                 return
             await asyncio.to_thread(restart)
 
@@ -116,6 +146,14 @@ def create_app(
         if "transfer-encoding" in headers or int(headers.get("content-length", 0)) > MAX_BODY:
             return JSONResponse({"detail": "request body too large or unsized"}, status_code=413)
         return await call_next(request)
+
+    @app.middleware("http")
+    async def security_headers(request: Request, call_next):
+        response = await call_next(request)
+        # FastAPI's /docs page loads Swagger UI from a CDN with an inline script.
+        docs = request.url.path in ("/docs", "/redoc")
+        response.headers.update(DOCS_HEADERS if docs else HEADERS)
+        return response
 
     @app.exception_handler(RequestValidationError)
     def invalid(_req, exc):
@@ -147,13 +185,20 @@ def create_app(
     def healthz():
         return {"ok": True}
 
+    def visitor(x_session: Annotated[str, Header(pattern=r"^([A-Za-z0-9-]{8,64})?$")] = ""):
+        return (x_session or None) if demo else None
+
+    Visitor = Annotated[str | None, Depends(visitor)]
+
     @app.get("/api/status")
-    def status():
-        return {"source": source, "replaying": replay, **service.summary()}
+    def status(session: Visitor):
+        return {"source": source, "replaying": replay, "private_clicks": demo, **service.summary(session)}
 
     @app.post("/api/readings", status_code=201, dependencies=[Depends(check_key)])
     def post_reading(r: Reading):
-        return service.ingest(r.building_id, r.timestamp, r.kwh, r.air_temp)
+        result = service.ingest(r.building_id, r.timestamp, r.kwh, r.air_temp)
+        service.posted.add(r.building_id)
+        return result
 
     @app.get("/api/readings/{building_id:path}")
     def readings(
@@ -168,11 +213,17 @@ def create_app(
         return service.recent(72)
 
     @app.get("/api/work-orders")
-    def work_orders():
-        return service.work_orders()
+    def work_orders(session: Visitor):
+        return service.work_orders(session)
 
     @app.post("/api/work-orders/{order_id}/{action}")
-    def act(order_id: Annotated[int, Field(ge=1, le=2**31)], action: Literal["ack", "close"]):
-        return service.transition(order_id, action)
+    def act(
+        order_id: Annotated[int, Field(ge=1, le=2**31)],
+        action: Literal["ack", "close"],
+        session: Visitor,
+    ):
+        if demo and not session:
+            raise HTTPException(400, "send an X-Session header (8-64 letters, digits or dashes)")
+        return service.transition(order_id, action, session)
 
     return app

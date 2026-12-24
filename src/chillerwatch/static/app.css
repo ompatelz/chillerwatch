@@ -118,7 +118,7 @@ dt { color:var(--muted); font-size:14px; line-height:1.25 }
 #orders b { font-weight:600; overflow-wrap:anywhere } #orders small { display:block; color:var(--muted); font-size:14px }
 .tag { display:inline-block; float:right; margin-left:8px; font-size:13px; font-weight:600; border:1px solid currentColor;
        border-radius:4px; padding:0 7px; color:var(--ok) }
-.tag.open { color:var(--amber) } .tag.acknowledged { color:var(--water) }
+.tag.open { color:var(--amber) } .tag.acknowledged { color:var(--water) } .tag.cleared { color:var(--muted) }
 #orders .empty { padding:12px 18px; color:var(--muted) }
 
 .results { padding:36px 0 30px; border-top:1px solid var(--line) }

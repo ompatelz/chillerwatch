@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="900" height="340" viewBox="0 0 900 340" font-family="system-ui, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" text-anchor="middle">
+  <title>ChillerWatch data flow</title>
+  <desc>Replayed meter data or a posted reading is validated, scored against a day-ahead forecast and band, and checked by the alert rule. Four high hours in a row open or extend a work order. Readings and orders are stored in SQLite and served by FastAPI to the dashboard, which polls every 2 seconds.</desc>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#9bb6c1"/>
+    </marker>
+  </defs>
+  <rect width="900" height="340" rx="12" fill="#08171f"/>
+  <g fill="#0e2430" stroke="#4fd0ea" stroke-width="1.5">
+    <rect x="20" y="30" width="180" height="62" rx="8"/>
+    <rect x="20" y="118" width="180" height="62" rx="8"/>
+    <rect x="240" y="74" width="180" height="62" rx="8"/>
+    <rect x="460" y="74" width="180" height="62" rx="8"/>
+    <rect x="680" y="74" width="200" height="62" rx="8"/>
+    <rect x="680" y="240" width="200" height="62" rx="8" stroke="#ffb23e"/>
+    <rect x="460" y="240" width="180" height="62" rx="8"/>
+    <rect x="240" y="240" width="180" height="62" rx="8"/>
+    <rect x="20" y="240" width="180" height="62" rx="8"/>
+  </g>
+  <g fill="#eaf3f5">
+    <text x="110" y="56">Replay task<tspan x="110" dy="19" fill="#9bb6c1">stored meter data</tspan></text>
+    <text x="110" y="144">Any client<tspan x="110" dy="19" fill="#9bb6c1">POST /api/readings</tspan></text>
+    <text x="330" y="100">Intake<tspan x="330" dy="19" fill="#9bb6c1">validate the reading</tspan></text>
+    <text x="550" y="100">LightGBM forecast<tspan x="550" dy="19" fill="#9bb6c1">day-ahead, with 90% band</tspan></text>
+    <text x="780" y="100">Alert rule<tspan x="780" dy="19" fill="#9bb6c1">above band and &gt; 3 sigma</tspan></text>
+    <text x="780" y="266">Work order<tspan x="780" dy="19" fill="#9bb6c1">open or extend</tspan></text>
+    <text x="550" y="266">SQLite<tspan x="550" dy="19" fill="#9bb6c1">readings and orders</tspan></text>
+    <text x="330" y="276">FastAPI</text>
+    <text x="110" y="266">Dashboard<tspan x="110" dy="19" fill="#9bb6c1">polls every 2 s</tspan></text>
+  </g>
+  <g stroke="#9bb6c1" stroke-width="1.5" fill="none" marker-end="url(#a)">
+    <path d="M200 61L238 94"/>
+    <path d="M200 149L238 116"/>
+    <path d="M420 105H458"/>
+    <path d="M640 105H678"/>
+    <path d="M780 136V238"/>
+    <path d="M680 271H642"/>
+    <path d="M460 271H422"/>
+    <path d="M240 271H202"/>
+    <path d="M330 136V190H550V238"/>
+  </g>
+  <g fill="#9bb6c1" font-size="13">
+    <text x="788" y="192" text-anchor="start">4 hours in a row</text>
+    <text x="440" y="180">every reading is stored</text>
+  </g>
+</svg>

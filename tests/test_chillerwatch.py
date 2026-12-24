@@ -6,9 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 from chillerwatch import app as app_module
+from chillerwatch import service as service_module
 from chillerwatch.app import create_app
 from chillerwatch.data import synthetic
-from chillerwatch.model import features, is_high, runs
+from chillerwatch.model import band, calibrate, features, is_high, runs
 from chillerwatch.service import Service
 from chillerwatch.train import inject, score_events
 
@@ -24,15 +25,25 @@ def test_features_never_look_closer_than_24_hours():
     )
 
 
-def test_runs_needs_three_consecutive_hours():
+def test_runs_needs_enough_consecutive_hours():
     flags = np.array([1, 1, 0, 1, 1, 1, 0, 1, 1, 1, 1], dtype=bool)
-    assert runs(flags) == [(3, 6), (7, 11)]
+    assert runs(flags, 3) == [(3, 6), (7, 11)]
 
 
 def test_high_needs_both_band_and_sigma():
     cal = {"hi": 0.1, "sigma": 0.1}
     assert not is_high(0.2, cal, 3)
     assert is_high(0.4, cal, 3)
+
+
+def test_band_follows_hour_of_day_and_weekend():
+    index = pd.date_range("2017-07-01", periods=24 * 91, freq="h")
+    noisy_nights = np.where(index.hour < 6, 1.0, 0.1)
+    residual = pd.Series(np.random.default_rng(0).normal(0, noisy_nights), index=index)
+    cal = calibrate(residual)
+    at = band(cal, pd.DatetimeIndex(["2017-07-03 03:00", "2017-07-03 12:00", "2017-07-01 03:00"]))
+    assert len(cal["hi"]) == 48 and at["hi"][0] > at["hi"][1]
+    assert at["hi"][2] == cal["hi"][27]  # 1 July 2017 was a Saturday
 
 
 def test_injection_and_scoring():
@@ -43,10 +54,13 @@ def test_injection_and_scoring():
     assert (scores["detected"], scores["alerts"], scores["true_alerts"]) == (1, 1, 1)
 
 
+ME = {"X-Session": "visitor-one"}
+
+
 @pytest.fixture
 def client(tmp_path):
     # tmp_path holds no data, so the app runs on synthetic buildings.
-    with TestClient(create_app(tmp_path, replay=False)) as c:
+    with TestClient(create_app(tmp_path, replay=False), headers=ME) as c:
         yield c
 
 
@@ -78,6 +92,62 @@ def test_spike_opens_one_work_order_and_lifecycle(client):
 
     chart = client.get(f"/api/readings/{building}", params={"hours": 8}).json()
     assert len(chart) == 8 and all(p["high"] for p in chart)
+
+
+def open_order(client):
+    energy, _, _ = synthetic()
+    building = energy.columns[0]
+    for ts in pd.date_range("2017-10-01", periods=4, freq="h"):
+        post(client, building, ts, float(energy[building][ts]) * 3)
+    return building, client.get("/api/work-orders").json()[0]["id"]
+
+
+def test_demo_clicks_stay_with_the_visitor_who_made_them(client):
+    _, order = open_order(client)
+    other = {"X-Session": "visitor-two"}
+    assert client.post(f"/api/work-orders/{order}/close").json()["status"] == "closed"
+    assert client.get("/api/work-orders").json()[0]["status"] == "closed"
+    assert client.get("/api/work-orders", headers=other).json()[0]["status"] == "open"
+    assert [b["open_orders"] for b in client.get("/api/status", headers=other).json()["buildings"]][0] == 1
+    assert client.post(f"/api/work-orders/{order}/ack", headers={"X-Session": ""}).status_code == 400
+    assert client.post(f"/api/work-orders/{order}/ack", headers={"X-Session": "a b"}).status_code == 422
+
+
+def test_number_of_remembered_visitors_is_bounded(client, monkeypatch):
+    monkeypatch.setattr(service_module, "MAX_SESSIONS", 3)
+    _, order = open_order(client)
+    for i in range(5):
+        client.post(f"/api/work-orders/{order}/ack", headers={"X-Session": f"visitor-{i:03}"})
+    assert list(client.app.state.service.views) == ["visitor-002", "visitor-003", "visitor-004"]
+
+
+def test_untouched_order_is_cleared_after_three_quiet_days(client):
+    building, _ = open_order(client)
+    energy, _, _ = synthetic()
+    later = pd.Timestamp("2017-10-04 12:00")
+    post(client, building, later, float(energy[building][later]))
+    assert client.get("/api/work-orders").json()[0]["status"] == "cleared"
+
+
+def test_precomputed_forecasts_equal_the_live_ones(client):
+    service = client.app.state.service
+    energy, temp, _ = synthetic()
+    building = energy.columns[0]
+    history = slice("2017-09-02", None)
+    batch = service.batch_scores(building, energy[building].loc[history], temp[building].loc[history])
+    for ts in pd.date_range("2017-10-01", periods=30, freq="h"):
+        kwh, t = float(energy[building][ts]), float(temp[building][ts])
+        live = service.ingest(building, ts.to_pydatetime(), kwh, t)
+        assert batch[ts.to_pydatetime()] == pytest.approx((live["forecast"], live["lo"], live["hi"]))
+
+
+def test_security_headers(client):
+    for path in ("/", "/api/status", "/static/app.js"):
+        headers = client.get(path).headers
+        assert headers["content-security-policy"].startswith("default-src 'self'")
+        assert "unsafe" not in headers["content-security-policy"]
+        assert headers["x-content-type-options"] == "nosniff"
+    assert "cdn.jsdelivr.net" in client.get("/docs").headers["content-security-policy"]
 
 
 def test_normal_use_raises_nothing(client):

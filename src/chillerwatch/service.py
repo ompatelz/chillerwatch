@@ -2,22 +2,30 @@
 
 import sqlite3
 import threading
+from collections import Counter, OrderedDict
 from datetime import datetime, timedelta
 
+import numpy as np
 import pandas as pd
 
-from .model import HISTORY_HOURS, MIN_RUN, Forecaster, features, is_high
+from .model import HISTORY_HOURS, Forecaster, band, features, is_high
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS readings (
   building TEXT, ts TEXT, kwh REAL, temp REAL, forecast REAL, lo REAL, hi REAL, high INTEGER DEFAULT 0,
   PRIMARY KEY (building, ts));
+CREATE INDEX IF NOT EXISTS readings_ts ON readings (ts);
 CREATE TABLE IF NOT EXISTS work_orders (
   id INTEGER PRIMARY KEY, building TEXT, started TEXT, last_high TEXT,
   excess_kwh REAL, peak_ratio REAL, status TEXT DEFAULT 'open');
 """
-TRANSITIONS = {"ack": ({"open"}, "acknowledged"), "close": ({"open", "acknowledged"}, "closed")}
+TRANSITIONS = {
+    "ack": ({"open"}, "acknowledged"),
+    "close": ({"open", "acknowledged", "cleared"}, "closed"),
+}
 MERGE_GAP = timedelta(hours=24)
+CLEAR_AFTER = timedelta(hours=72)  # the wall's window: an order nobody took up stops counting after this
+MAX_SESSIONS = 200  # visitors whose clicks are remembered, least recently seen dropped first
 
 
 class Rejected(ValueError):
@@ -32,6 +40,8 @@ class Service:
         self.db = sqlite3.connect(db_path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
+        self.views: OrderedDict[str, dict[int, str]] = OrderedDict()  # session -> {order id: status}
+        self.posted: set[str] = set()  # buildings with readings from the API since the last reset
 
     def _rows(self, sql: str, *args) -> list[dict]:
         return [dict(r) for r in self.db.execute(sql, args)]
@@ -40,6 +50,8 @@ class Service:
         with self.lock, self.db:
             self.db.execute("DELETE FROM readings")
             self.db.execute("DELETE FROM work_orders")
+            self.views.clear()  # order ids start again
+            self.posted.clear()
 
     def seed(self, building: str, energy: pd.Series, temp: pd.Series) -> None:
         """Load unscored history so the first live reading has its lags."""
@@ -72,10 +84,28 @@ class Service:
         y = pd.Series({pd.Timestamp(r["ts"]): r["kwh"] for r in past}, dtype=float).reindex(index)
         temps = pd.Series(float("nan") if temp is None else temp, index=index)
         x = features(y / cal["scale"], temps, cal["use"]).iloc[[-1]]
-        p = float(self.model.predict(x)[0])
-        return tuple(max(p + off, 0.0) * cal["scale"] for off in (0.0, cal["lo"], cal["hi"]))
+        return self._bands(cal, x)[0]
 
-    def ingest(self, building: str, ts: datetime, kwh: float, temp: float | None = None) -> dict:
+    def batch_scores(self, building: str, energy: pd.Series, temp: pd.Series) -> dict[datetime, tuple]:
+        """The same numbers as `_score`, for a whole series of stored readings in one model call."""
+        cal = self.buildings[building]
+        x = features(energy / cal["scale"], temp, cal["use"])
+        return dict(zip(x.index.to_pydatetime(), self._bands(cal, x), strict=True))
+
+    def _bands(self, cal: dict, x: pd.DataFrame) -> list[tuple[float, float, float]]:
+        """(forecast, band bottom, band top) in kWh for each row of features."""
+        p, limits = self.model.predict(x), band(cal, x.index)
+        columns = [np.maximum(p + off, 0.0) * cal["scale"] for off in (0.0, limits["lo"], limits["hi"])]
+        return list(zip(*(c.tolist() for c in columns), strict=True))
+
+    def ingest(
+        self,
+        building: str,
+        ts: datetime,
+        kwh: float,
+        temp: float | None = None,
+        scored: tuple[float, float, float] | None = None,
+    ) -> dict:
         if building not in self.buildings:
             raise KeyError(building)
         ts = ts.replace(minute=0, second=0, microsecond=0, tzinfo=None)
@@ -84,24 +114,29 @@ class Service:
             latest = self._rows("SELECT MAX(ts) AS ts FROM readings WHERE building=?", building)[0]["ts"]
             if latest and ts.isoformat() <= latest:
                 raise Rejected(f"reading must be newer than {latest}")
-            scored = self._score(building, ts, temp)
+            scored = scored or self._score(building, ts, temp)
             forecast, lo, hi = scored or (None, None, None)
-            high = bool(scored and is_high((kwh - forecast) / cal["scale"], cal, self.model.threshold))
+            limits = band(cal, pd.DatetimeIndex([ts]))
+            high = bool(scored and is_high((kwh - forecast) / cal["scale"], limits, self.model.threshold)[0])
             self.db.execute(
                 "INSERT INTO readings VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 (building, ts.isoformat(), kwh, temp, forecast, lo, hi, int(high)),
             )
             order = self._work_order(building, ts) if high else None
+            self.db.execute(
+                "UPDATE work_orders SET status='cleared' WHERE building=? AND status='open' AND last_high<?",
+                (building, (ts - CLEAR_AFTER).isoformat()),
+            )
         return {"forecast": forecast, "lo": lo, "hi": hi, "high": high, "work_order": order}
 
     def _work_order(self, building: str, ts: datetime) -> int | None:
-        since = (ts - timedelta(hours=MIN_RUN - 1)).isoformat()
+        since = (ts - timedelta(hours=self.model.min_run - 1)).isoformat()
         run = self._rows(
             "SELECT ts, kwh, forecast FROM readings WHERE building=? AND ts>=? AND high=1 ORDER BY ts",
             building,
             since,
         )
-        if len(run) < MIN_RUN:
+        if len(run) < self.model.min_run:
             return None
         existing = self._rows(
             "SELECT * FROM work_orders WHERE building=? AND status!='closed' AND last_high>=?",
@@ -129,22 +164,40 @@ class Service:
             (building, new[0]["ts"], ts.isoformat(), excess, peak),
         ).lastrowid
 
-    def transition(self, order_id: int, action: str) -> dict:
+    def _view(self, session: str | None) -> dict[int, str]:
+        """One visitor's own order statuses. Call with the lock held."""
+        if session is None or session not in self.views:
+            return {}
+        self.views.move_to_end(session)
+        return self.views[session]
+
+    def transition(self, order_id: int, action: str, session: str | None = None) -> dict:
+        """With a `session`, the change is visible to that visitor only and the database is not touched."""
         allowed, target = TRANSITIONS[action]
         with self.lock, self.db:
             rows = self._rows("SELECT * FROM work_orders WHERE id=?", order_id)
             if not rows:
                 raise KeyError(order_id)
-            if rows[0]["status"] not in allowed:
-                raise Rejected(f"cannot {action} a work order that is {rows[0]['status']}")
-            self.db.execute("UPDATE work_orders SET status=? WHERE id=?", (target, order_id))
+            status = self._view(session).get(order_id, rows[0]["status"])
+            if status not in allowed:
+                raise Rejected(f"cannot {action} a work order that is {status}")
+            if session is None:
+                self.db.execute("UPDATE work_orders SET status=? WHERE id=?", (target, order_id))
+            else:
+                self.views.setdefault(session, {})[order_id] = target
+                self.views.move_to_end(session)
+                while len(self.views) > MAX_SESSIONS:
+                    self.views.popitem(last=False)
         return {**rows[0], "status": target}
 
-    def work_orders(self) -> list[dict]:
+    def work_orders(self, session: str | None = None) -> list[dict]:
         with self.lock:
-            return self._rows(
-                "SELECT * FROM work_orders ORDER BY status='closed', last_high DESC, id DESC LIMIT 200"
-            )
+            rows = self._rows("SELECT * FROM work_orders ORDER BY last_high DESC, id DESC")
+            view = self._view(session)
+            for r in rows:
+                r["status"] = view.get(r["id"], r["status"])
+        done = ("cleared", "closed")
+        return sorted(rows, key=lambda r: done.index(r["status"]) + 1 if r["status"] in done else 0)[:200]
 
     def series(self, building: str, hours: int, end: str | None = None) -> list[dict]:
         if building not in self.buildings:
@@ -166,29 +219,25 @@ class Service:
             if not now:
                 return {}
             since = (datetime.fromisoformat(now) - timedelta(hours=hours)).isoformat()
-            out = {}
-            for b in self.buildings:
-                rows = self._rows(
-                    "SELECT kwh, hi, high FROM readings WHERE building=? AND ts>? ORDER BY ts", b, since
-                )
-                out[b] = {
-                    "kwh": [r["kwh"] for r in rows],
-                    "hi": [r["hi"] for r in rows],
-                    "high": bool(rows and rows[-1]["high"]),
-                }
+            out = {b: {"kwh": [], "hi": [], "high": False} for b in self.buildings}
+            for r in self.db.execute(
+                "SELECT building, kwh, hi, high FROM readings WHERE ts>? ORDER BY ts", (since,)
+            ):
+                if (tile := out.get(r["building"])) is not None:
+                    tile["kwh"].append(r["kwh"])
+                    tile["hi"].append(r["hi"])
+                    tile["high"] = bool(r["high"])
         return out
 
-    def summary(self) -> dict:
+    def summary(self, session: str | None = None) -> dict:
         with self.lock:
             now = self._rows("SELECT MAX(ts) AS ts FROM readings")[0]["ts"]
-            counts = self._rows(
-                "SELECT building, COUNT(*) AS n FROM work_orders WHERE status!='closed' GROUP BY building"
-            )
-        open_by = {c["building"]: c["n"] for c in counts}
+        counts = Counter(
+            o["building"] for o in self.work_orders(session) if o["status"] in ("open", "acknowledged")
+        )
         return {
             "now": now,
             "buildings": [
-                {"id": b, "use": c["use"], "open_orders": open_by.get(b, 0)}
-                for b, c in self.buildings.items()
+                {"id": b, "use": c["use"], "open_orders": counts[b]} for b, c in self.buildings.items()
             ],
         }

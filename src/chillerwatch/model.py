@@ -10,7 +10,6 @@ import pandas as pd
 from .data import USES
 
 ARTIFACT_DIR = Path(__file__).parent / "artifacts"
-MIN_RUN = 3  # consecutive high hours before a work order is raised
 HISTORY_HOURS = 24 * 28 + 1  # longest lag used by features()
 
 
@@ -35,12 +34,35 @@ def features(y: pd.Series, temp: pd.Series, use: str) -> pd.DataFrame:
     )
 
 
+def slots(index: pd.DatetimeIndex) -> np.ndarray:
+    """0-47: hour of day, weekdays first, then weekends."""
+    return np.asarray(index.hour + 24 * (index.day_of_week >= 5))
+
+
 def calibrate(residual: pd.Series) -> dict:
-    """Band offsets and robust spread of scaled residuals (actual - forecast)."""
-    r = residual.dropna().to_numpy()
-    sigma = 1.4826 * float(np.median(np.abs(r - np.median(r))))
-    lo, hi = np.quantile(r, [0.05, 0.95])
-    return {"lo": float(lo), "hi": float(hi), "sigma": max(sigma, 0.02)}
+    """Band offsets and robust spread of scaled residuals (actual - forecast), one per slot.
+
+    Each slot is averaged with the whole building's value, because a quarter holds only ~26 weekend hours
+    per slot.
+    """
+
+    def stats(r: np.ndarray) -> np.ndarray:
+        sigma = 1.4826 * np.median(np.abs(r - np.median(r)))
+        return np.array([*np.quantile(r, [0.05, 0.95]), max(sigma, 0.02)])
+
+    r = residual.dropna()
+    whole = stats(r.to_numpy())
+    slot = slots(r.index)
+    table = np.array(
+        [(stats(r.to_numpy()[slot == s]) + whole) / 2 if (slot == s).any() else whole for s in range(48)]
+    )
+    return dict(zip(("lo", "hi", "sigma"), table.T.tolist(), strict=True))
+
+
+def band(cal: dict, index: pd.DatetimeIndex) -> dict[str, np.ndarray]:
+    """The calibration that applies to each timestamp."""
+    slot = slots(index)
+    return {k: np.asarray(cal[k])[slot] for k in ("lo", "hi", "sigma")}
 
 
 def is_high(residual, cal: dict, k: float):
@@ -48,7 +70,7 @@ def is_high(residual, cal: dict, k: float):
     return (residual > cal["hi"]) & (residual > k * cal["sigma"])
 
 
-def runs(flags: np.ndarray, min_run: int = MIN_RUN) -> list[tuple[int, int]]:
+def runs(flags: np.ndarray, min_run: int) -> list[tuple[int, int]]:
     """[start, end) spans where flags are true for at least min_run hours."""
     edges = np.flatnonzero(np.diff(np.concatenate(([0], np.asarray(flags, dtype=int), [0]))))
     return [(int(a), int(b)) for a, b in zip(edges[::2], edges[1::2], strict=True) if b - a >= min_run]
@@ -60,6 +82,7 @@ class Forecaster:
     def __init__(self, booster: lgb.Booster, meta: dict):
         self.booster, self.meta = booster, meta
         self.threshold: float = meta["threshold"]
+        self.min_run: int = meta["min_run"]  # high hours in a row before a work order
 
     @classmethod
     def load(cls, directory: Path = ARTIFACT_DIR) -> "Forecaster":

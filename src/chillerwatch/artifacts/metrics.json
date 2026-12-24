@@ -14,30 +14,32 @@
     }
   },
   "buildings_where_model_beats_naive_mae": 35,
-  "band_90_test_coverage": 0.8717604840397488,
+  "band_90_test_coverage": 0.8653569703930649,
   "detection_on_synthetic_injections": {
     "model": {
       "threshold_sigma": 3.0,
-      "precision": 0.5277777777777778,
-      "recall": 0.6759259259259259,
-      "f1": 0.5927350427350427,
-      "unmatched_alerts_per_building_week": 0.4670893719806763,
+      "min_hours": 4,
+      "precision": 0.6270270270270271,
+      "recall": 0.6419753086419753,
+      "f1": 0.6344131257888094,
+      "unmatched_alerts_per_building_week": 0.29166666666666663,
       "recall_by_increase": {
-        "+20%": 0.4537037037037037,
-        "+40%": 0.7070707070707071,
-        "+70%": 0.8547008547008547
+        "+20%": 0.3888888888888889,
+        "+40%": 0.696969696969697,
+        "+70%": 0.8290598290598291
       },
       "events": 324
     },
     "seasonal_naive": {
-      "threshold_sigma": 3.0,
-      "precision": 0.4900497512437811,
-      "recall": 0.5432098765432098,
-      "f1": 0.5152622975182047,
-      "unmatched_alerts_per_building_week": 0.43327294685990336,
+      "threshold_sigma": 2.5,
+      "min_hours": 4,
+      "precision": 0.5168539325842697,
+      "recall": 0.5216049382716049,
+      "f1": 0.5192185673735181,
+      "unmatched_alerts_per_building_week": 0.3635265700483092,
       "recall_by_increase": {
-        "+20%": 0.3055555555555556,
-        "+40%": 0.5252525252525253,
+        "+20%": 0.25925925925925924,
+        "+40%": 0.5050505050505051,
         "+70%": 0.7777777777777778
       },
       "events": 324

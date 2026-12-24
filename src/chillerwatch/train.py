@@ -8,10 +8,12 @@ import numpy as np
 import pandas as pd
 
 from .data import load
-from .model import ARTIFACT_DIR, Forecaster, calibrate, features, is_high, runs
+from .model import ARTIFACT_DIR, Forecaster, band, calibrate, features, is_high, runs
 
 CAL_START, TEST_START = pd.Timestamp("2017-07-01"), pd.Timestamp("2017-10-01")
 THRESHOLDS = [2.0, 2.5, 3.0, 3.5, 4.0, 5.0, 6.0]
+MIN_RUNS = [2, 3, 4, 5]
+VALIDATION_SEEDS = [1, 11, 21]  # several sets of injected events, so the choice is less down to luck
 PARAMS = {
     "objective": "huber",
     "alpha": 0.1,
@@ -71,21 +73,27 @@ def _totals(parts: list[dict], weeks: float) -> dict:
     }
 
 
-def evaluate_detection(series: dict, predict, threshold: float, start, end, seed: int) -> dict:
-    """`series` maps building -> (scaled y, temp, use, calibration). Features see the injected values too."""
-    rng = np.random.default_rng(seed)
-    parts, hours = [], 0
-    for y, temp, use, cal in series.values():
-        period = y.loc[start:end]
-        dirty_period, events = inject(period, rng)
-        dirty = y.copy()
-        dirty.loc[period.index] = dirty_period
-        x = features(dirty, temp, use).loc[period.index]
-        residual = dirty_period - predict(x)
-        alerts = runs(is_high(residual, cal, threshold).to_numpy())
-        parts.append(score_events(alerts, events))
-        hours += len(period)
-    return _totals(parts, hours / 168)
+def evaluate_detection(series: dict, predict, rules: list, start, end, seeds: list[int]) -> list[dict]:
+    """Score each (threshold, min_run) rule on the same injected events.
+
+    `series` maps building -> (scaled y, temp, use, calibration). Features see the injected values too.
+    """
+    parts, hours = [[] for _ in rules], 0
+    for seed in seeds:
+        rng = np.random.default_rng(seed)
+        for y, temp, use, cal in series.values():
+            period = y.loc[start:end]
+            dirty_period, events = inject(period, rng)
+            dirty = y.copy()
+            dirty.loc[period.index] = dirty_period
+            x = features(dirty, temp, use).loc[period.index]
+            residual = (dirty_period - predict(x)).to_numpy()
+            limits = band(cal, period.index)
+            for found, (threshold, min_run) in zip(parts, rules, strict=True):
+                alerts = runs(is_high(residual, limits, threshold), min_run)
+                found.append(score_events(alerts, events))
+            hours += len(period)
+    return [_totals(found, hours / 168) for found in parts]
 
 
 def _errors(actual: pd.Series, pred: pd.Series) -> tuple[float, float]:
@@ -106,7 +114,7 @@ def train(data_dir: Path, out: Path = ARTIFACT_DIR) -> dict:
         xs.append(x[fit])
         ys.append(y[fit])
     booster = lgb.train(PARAMS, lgb.Dataset(pd.concat(xs), pd.concat(ys), categorical_feature=["use"]), 300)
-    model = Forecaster(booster, {"threshold": 0.0, "buildings": {}})
+    model = Forecaster(booster, {"threshold": 0.0, "min_run": 0, "buildings": {}})
 
     cal_end, rows = TEST_START - pd.Timedelta("1h"), []
     model_series, naive_series = {}, {}
@@ -118,22 +126,26 @@ def train(data_dir: Path, out: Path = ARTIFACT_DIR) -> dict:
         naive_series[b] = (y, t, use, calibrate((y - x.lag168).loc[CAL_START:cal_end]))
         test = y.loc[TEST_START:].dropna()
         test = test[x.lag168.loc[test.index].notna()]  # score both forecasts on identical hours
-        inside = (test - pred.loc[test.index]).between(cal["lo"], cal["hi"])
+        limits = band(cal, test.index)
+        inside = (test - pred.loc[test.index]).between(limits["lo"], limits["hi"])
         rows.append(
             [*_errors(test, pred.loc[test.index]), *_errors(test, x.lag168.loc[test.index]), inside.mean()]
         )
 
-    def best_threshold(predict, series):
-        scores = {
-            k: evaluate_detection(series, predict, k, CAL_START, cal_end, seed=1)["f1"] for k in THRESHOLDS
-        }
-        return max(scores, key=scores.get)
+    def best_rule(predict, series) -> tuple[float, int]:
+        rules = [(k, n) for k in THRESHOLDS for n in MIN_RUNS]
+        scores = evaluate_detection(series, predict, rules, CAL_START, cal_end, VALIDATION_SEEDS)
+        return max(zip(rules, scores, strict=True), key=lambda pair: pair[1]["f1"])[0]
 
     def naive(x):
         return x.lag168.to_numpy()
 
-    model.threshold = model.meta["threshold"] = best_threshold(model.predict, model_series)
-    naive_k = best_threshold(naive, naive_series)
+    def on_test(predict, series, rule) -> dict:
+        [scores] = evaluate_detection(series, predict, [rule], TEST_START, None, seeds=[2])
+        return {"threshold_sigma": rule[0], "min_hours": rule[1], **scores}
+
+    rule = best_rule(model.predict, model_series)
+    model.threshold, model.min_run = model.meta["threshold"], model.meta["min_run"] = rule
 
     table = np.array(rows)
     med = np.median(table, axis=0)
@@ -149,14 +161,8 @@ def train(data_dir: Path, out: Path = ARTIFACT_DIR) -> dict:
         "buildings_where_model_beats_naive_mae": int((table[:, 0] < table[:, 2]).sum()),
         "band_90_test_coverage": float(table[:, 4].mean()),
         "detection_on_synthetic_injections": {
-            "model": {
-                "threshold_sigma": model.threshold,
-                **evaluate_detection(model_series, model.predict, model.threshold, TEST_START, None, seed=2),
-            },
-            "seasonal_naive": {
-                "threshold_sigma": naive_k,
-                **evaluate_detection(naive_series, naive, naive_k, TEST_START, None, seed=2),
-            },
+            "model": on_test(model.predict, model_series, rule),
+            "seasonal_naive": on_test(naive, naive_series, best_rule(naive, naive_series)),
         },
     }
     out.mkdir(parents=True, exist_ok=True)
