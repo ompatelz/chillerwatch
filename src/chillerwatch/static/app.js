@@ -288,7 +288,8 @@ function choose(id, b) {
 }
 function pickOrder(id) { choose(id, orders.find(o => o.id === id).building); }
 function pickBuilding(id, scroll) {
-  choose(orders.find(o => o.building === id && o.status !== "closed")?.id ?? null, id);
+  // An old cleared order must not replace the current readings the tile was showing.
+  choose(orders.find(o => o.building === id && (o.status === "open" || o.status === "acknowledged"))?.id ?? null, id);
   if (scroll) jump();
 }
 

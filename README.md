@@ -7,13 +7,18 @@
 A static page replaying historical 2017 meter data (not a live building): click a building, read why it was flagged,
 acknowledge or close the work order. Nothing to install, and your clicks stay in your browser tab.
 
+**[Try the alert rule](https://ompatelz.github.io/chillerwatch/#try):** move the sensitivity and hours-in-a-row
+sliders and see which synthetic faults are caught and missed, the false alarms, and what the extra kWh would cost
+at a price you type. Every setting is computed in advance by [whatif.py](src/chillerwatch/whatif.py) with the same
+functions as the published evaluation; the page only looks them up.
+
 [![ci](https://github.com/ompatelz/chillerwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/ompatelz/chillerwatch/actions/workflows/ci.yml)
 [![code licence: MIT](https://img.shields.io/badge/code%20licence-MIT-blue)](LICENSE)
 
 [![A work order: hourly use leaves the forecast band, with estimated excess kWh and Acknowledge and Close buttons](docs/dashboard.png)](https://ompatelz.github.io/chillerwatch/)
 
 *Real meter data from the held-out test period, replayed. Excess kWh is an estimate (actual minus forecast).
-Data: [Building Data Genome Project 2](#data-and-licence), CC BY-SA. [Screen recording](docs/demo.mp4) (about 65 s).*
+Data: [Building Data Genome Project 2](#data-and-licence) (Miller et al.), CC BY-SA. [Screen recording](docs/demo.mp4) (about 65 s).*
 
 ## Measured results
 
@@ -144,7 +149,8 @@ Full numbers: [metrics.json](src/chillerwatch/artifacts/metrics.json).
 
 **Live demo (static):** [pages.yml](.github/workflows/pages.yml) downloads the data sample, runs the real service over
 the first three weeks of the test quarter ([scripts/build_demo.py](scripts/build_demo.py)) and publishes the dashboard
-with that recording to GitHub Pages. The page opens one week in, advances one meter hour per second and starts over
+with that recording, plus every setting of the alert rule scored on the test
+quarter, to GitHub Pages. The page opens one week in, advances one meter hour per second and starts over
 after about 6 minutes. There is no server: [demo.js](demo/demo.js) answers the dashboard's requests in the browser,
 and the intake API is not part of it. To build it locally: `uv run python scripts/build_demo.py` (writes `dist/demo`).
 
@@ -163,11 +169,14 @@ Meter, weather and building metadata come from the
 [Building Data Genome Project 2](https://github.com/buds-lab/building-data-genome-project-2)
 (Miller et al., *Scientific Data* 7, 368, 2020, https://doi.org/10.1038/s41597-020-00712-x).
 
-The upstream `LICENSE` file is Creative Commons Attribution-ShareAlike: its heading says "4.0 Unported"
-while the body reads like the 3.0 Unported text. Because of that ambiguity **no raw data is committed here**;
-it is downloaded from the source.
-The live demo publishes a rounded three-week excerpt of the 36 sampled buildings, with forecasts, under
-[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+The upstream [`LICENSE`](https://github.com/buds-lab/building-data-genome-project-2/blob/master/LICENSE) file is
+headed "Attribution-ShareAlike 4.0 Unported", but no such licence exists (4.0 is called "International"); its text
+is [CC BY-SA 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/), so that is the licence treated as
+governing the source data. The dataset's [Zenodo record](https://zenodo.org/records/3887306) is tagged CC BY 4.0,
+which is more permissive; the stricter repository licence is followed here. **No raw data is committed**; it is
+downloaded from the source. The live demo publishes rounded excerpts of the 36 sampled buildings (three weeks of
+readings with forecasts, and fault and alert summaries for the test quarter), shared as an adaptation under
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), which 3.0 allows.
 
 Not everything here is MIT:
 
@@ -175,4 +184,4 @@ Not everything here is MIT:
 |---|---|
 | Code, tests, configuration | [MIT](LICENSE) |
 | [`static/fonts/`](src/chillerwatch/static/fonts/) (Barlow, latin subset from [Fontsource](https://fontsource.org)) | [SIL Open Font License 1.1](src/chillerwatch/static/fonts/OFL.txt) |
-| [`src/chillerwatch/artifacts/`](src/chillerwatch/artifacts/) (model, calibration, metrics), the live demo's `snapshot.json`, [`docs/dashboard.png`](docs/dashboard.png), [`docs/demo.mp4`](docs/demo.mp4) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), derived from BDG2 ([notice](src/chillerwatch/artifacts/NOTICE.md)) |
+| [`src/chillerwatch/artifacts/`](src/chillerwatch/artifacts/) (model, calibration, metrics), the live demo's `snapshot.json` and `whatif.json`, [`docs/dashboard.png`](docs/dashboard.png), [`docs/demo.mp4`](docs/demo.mp4) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), derived from BDG2 ([notice](src/chillerwatch/artifacts/NOTICE.md)) |

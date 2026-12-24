@@ -9,11 +9,12 @@ from fastapi.testclient import TestClient
 
 from chillerwatch import app as app_module
 from chillerwatch import service as service_module
+from chillerwatch import whatif
 from chillerwatch.app import create_app
 from chillerwatch.data import synthetic
-from chillerwatch.model import band, calibrate, features, is_high, runs, slot, slots
+from chillerwatch.model import Forecaster, band, calibrate, features, is_high, runs, slot, slots
 from chillerwatch.service import Service
-from chillerwatch.train import inject, score_events
+from chillerwatch.train import TEST_START, evaluate_detection, inject, score_events
 
 
 def test_features_never_look_closer_than_24_hours():
@@ -258,3 +259,24 @@ def test_portfolio_and_static_assets(client):
     for name in ("app.js", "app.css", "fonts/barlow-latin-400-normal.woff2", "fonts/OFL.txt"):
         assert client.get(f"/static/{name}").status_code == 200, name
     assert client.get("/api/portfolio").headers["content-encoding"] == "gzip"
+
+
+def test_whatif_panel_matches_the_evaluation_code():
+    energy, temp, info = synthetic()
+    model = Forecaster.load()
+    data = whatif.sweep(energy, temp, info.use, model)
+    [stored] = [r for r in data["results"] if [r["threshold"], r["min_run"]] == data["default"]]
+
+    series = {}
+    before = slice(None, "2017-09-30 23:00")
+    for b in energy:
+        cal = model.building(b, energy[b].loc[before], temp[b].loc[before], info.use[b])
+        series[b] = (energy[b] / cal["scale"], temp[b], info.use[b], cal)
+    [expected] = evaluate_detection(series, model.predict, [data["default"]], TEST_START, None, [whatif.SEED])
+
+    caught = [v for v in stored["ahead"] if v >= 0]
+    assert len(data["faults"]) == expected["events"]
+    assert len(caught) / expected["events"] == expected["recall"] > 0
+    assert sum(a[4] for a in stored["alerts"]) / len(stored["alerts"]) == expected["precision"]
+    # What is still ahead at the alert can never exceed what the fault added.
+    assert all(v <= f[4] for v, f in zip(stored["ahead"], data["faults"], strict=True))

@@ -1,0 +1,38 @@
+  <section class="try wrap" id="try" aria-labelledby="tryTitle">
+    <h2 id="tryTitle">Try the alert rule yourself</h2>
+    <p class="lede">The dataset has no record of real faults, so <strong>synthetic faults</strong> (use raised by
+      20, 40 or 70% for 4 to 24 hours) were added to the real test quarter, October to December 2017. Change the
+      rule and see which ones it catches.</p>
+    <form class="knobs" id="knobs">
+      <label for="kSigma">Sensitivity: how far above forecast an hour must be
+        <output id="oSigma" for="kSigma"></output></label>
+      <input type="range" id="kSigma" step="1" min="0">
+      <label for="kRun">Hours in a row before an alert <output id="oRun" for="kRun"></output></label>
+      <input type="range" id="kRun" step="1" min="0">
+      <label for="kPrice">Your price per kWh, in your own currency
+        <small>0.15 is only a placeholder, not a tariff.</small></label>
+      <input type="number" id="kPrice" min="0" step="0.01" value="0.15" inputmode="decimal">
+      <button type="button" id="kReset">Back to the published rule</button>
+    </form>
+    <p class="problem" id="tryProblem" role="status">Loading results…</p>
+    <div id="tryOut" hidden>
+      <dl class="outcome" id="outcome" aria-live="polite"></dl>
+      <p class="money" id="money" aria-live="polite"></p>
+      <p class="note">Estimate only: synthetic kWh multiplied by your flat price. It assumes someone fixes each
+        caught fault the moment the alert fires, so it is a best case, and it ignores demand charges and
+        time-of-use rates. A false alarm is an alert that overlaps no added fault; some may be real unusual use.
+        The published rule was chosen on July to September, so moving these sliders on the test quarter is for
+        exploring, not for quoting a better score. These are runs of high hours; the replay above also groups
+        runs within 24 hours into one work order.</p>
+      <p class="key"><span><i class="t-hit"></i>alert on a fault</span><span><i class="t-false"></i>false alarm</span>
+        <span><i class="t-fault"></i>fault caught</span><span><i class="t-miss"></i>fault missed</span></p>
+      <svg id="strip" preserveAspectRatio="none" aria-hidden="true"></svg>
+      <p class="months" aria-hidden="true"><span>October</span><span>November</span><span>December</span></p>
+      <label class="pick">List one building (or click its row above)
+        <select id="tryBuilding"></select></label>
+      <div class="scroll" tabindex="0" role="region" aria-label="Faults and alerts for the chosen building">
+        <table><thead><tr><th scope="col">From</th><th scope="col">What</th><th scope="col">Hours</th>
+          <th scope="col">kWh</th><th scope="col">Result</th></tr></thead><tbody id="tryRows"></tbody></table>
+      </div>
+    </div>
+  </section>
