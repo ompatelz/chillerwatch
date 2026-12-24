@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: chillerwatch
+    runtime: docker
+    plan: free
+    healthCheckPath: /healthz
+    envVars:
+      - key: REPLAY_SECONDS_PER_HOUR
+        value: "2"
+      - key: API_KEY # protects POST /api/readings on the public URL
+        generateValue: true
