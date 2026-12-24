@@ -1,4 +1,4 @@
-# Licence of the files in this folder and of docs/dashboard.png, docs/demo.mp4 and the live demo's snapshot.json and whatif.json
+# Licence of the files in this folder and of docs/dashboard.png, docs/try-rule.png, docs/demo.mp4 and the live demo's snapshot.json and whatif.json
 
 These files are derived from the Building Data Genome Project 2 and are licensed under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), not under the MIT licence that covers the code.

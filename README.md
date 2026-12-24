@@ -12,6 +12,8 @@ sliders and see which synthetic faults are caught and missed, the false alarms, 
 at a price you type. Every setting is computed in advance by [whatif.py](src/chillerwatch/whatif.py) with the same
 functions as the published evaluation; the page only looks them up.
 
+[![Try the alert rule: sensitivity and hours-in-a-row sliders, faults caught and missed, false alarms and the cost at a typed price](docs/try-rule.png)](https://ompatelz.github.io/chillerwatch/#try)
+
 [![ci](https://github.com/ompatelz/chillerwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/ompatelz/chillerwatch/actions/workflows/ci.yml)
 [![code licence: MIT](https://img.shields.io/badge/code%20licence-MIT-blue)](LICENSE)
 
@@ -43,7 +45,8 @@ with a chart that shows why.
 - **Band:** each building's 5th to 95th percentile of forecast error on a calibration quarter, separately
   for each hour of the day on weekdays and on weekends (each averaged with the building's all-hours value).
 - **Alert rule:** hour is above the band *and* more than 3 robust standard deviations above forecast, for
-  4 consecutive hours. Only excess use is flagged. Events within 24 hours extend the same open order.
+  4 consecutive hours. Only excess use is flagged. Events within 24 hours extend the same order unless it was
+  closed (on the public demo, where closing is private to you, new high hours show it as open again).
 - **Clearing:** an order nobody acknowledges is marked *cleared* once 72 hours pass without another flagged
   run, so old alerts do not keep a building amber.
 
@@ -146,7 +149,8 @@ Full numbers: [metrics.json](src/chillerwatch/artifacts/metrics.json).
   in-memory database (the public demo) **acknowledge and close change only the clicking browser's view**,
   for the 200 most recently active browsers, and are forgotten when the replay restarts. A visitor can
   push others out of that list but cannot change what they see otherwise. With `DB_PATH` set to a file the
-  buttons change the shared database for everyone: put real authentication in front before doing that.
+  buttons change the shared database for everyone: put real authentication in front before doing that. (They
+  require an `X-Session` header, which stops another website from pressing them through your browser, nothing more.)
 - There is no request rate limit.
 - The meter data is the dataset's `cleaned` file, with outliers already removed by its authors, and only
   buildings with more than 97% of hours present were sampled. A raw meter feed would be noisier.
@@ -190,4 +194,4 @@ Not everything here is MIT:
 |---|---|
 | Code, tests, configuration | [MIT](LICENSE) |
 | [`static/fonts/`](src/chillerwatch/static/fonts/) (Barlow, latin subset from [Fontsource](https://fontsource.org)) | [SIL Open Font License 1.1](src/chillerwatch/static/fonts/OFL.txt) |
-| [`src/chillerwatch/artifacts/`](src/chillerwatch/artifacts/) (model, calibration, metrics), the live demo's `snapshot.json` and `whatif.json`, [`docs/dashboard.png`](docs/dashboard.png), [`docs/demo.mp4`](docs/demo.mp4) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), derived from BDG2 ([notice](src/chillerwatch/artifacts/NOTICE.md)) |
+| [`src/chillerwatch/artifacts/`](src/chillerwatch/artifacts/) (model, calibration, metrics), the live demo's `snapshot.json` and `whatif.json`, [`docs/dashboard.png`](docs/dashboard.png), [`docs/try-rule.png`](docs/try-rule.png), [`docs/demo.mp4`](docs/demo.mp4) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), derived from BDG2 ([notice](src/chillerwatch/artifacts/NOTICE.md)) |
