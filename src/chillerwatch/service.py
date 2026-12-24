@@ -40,7 +40,8 @@ class Service:
         self.db = sqlite3.connect(db_path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
         self.db.executescript(SCHEMA)
-        self.views: OrderedDict[str, dict[int, str]] = OrderedDict()  # session -> {order id: status}
+        # visitor -> {order id: (status they set, last_high at that moment)}
+        self.views: OrderedDict[str, dict[int, tuple[str, str]]] = OrderedDict()
         self.posted: set[str] = set()  # buildings with readings from the API since the last reset
 
     def _rows(self, sql: str, *args) -> list[dict]:
@@ -164,12 +165,18 @@ class Service:
             (building, new[0]["ts"], ts.isoformat(), excess, peak),
         ).lastrowid
 
-    def _view(self, session: str | None) -> dict[int, str]:
+    def _view(self, session: str | None) -> dict[int, tuple[str, str]]:
         """One visitor's own order statuses. Call with the lock held."""
         if session is None or session not in self.views:
             return {}
         self.views.move_to_end(session)
         return self.views[session]
+
+    @staticmethod
+    def _status(view: dict, order: dict) -> str:
+        status, seen = view.get(order["id"], (order["status"], order["last_high"]))
+        # "Closed" covers the hours the visitor saw: new high hours on the same order show it again.
+        return order["status"] if status == "closed" and seen != order["last_high"] else status
 
     def transition(self, order_id: int, action: str, session: str | None = None) -> dict:
         """With a `session`, the change is visible to that visitor only and the database is not touched."""
@@ -178,13 +185,13 @@ class Service:
             rows = self._rows("SELECT * FROM work_orders WHERE id=?", order_id)
             if not rows:
                 raise KeyError(order_id)
-            status = self._view(session).get(order_id, rows[0]["status"])
+            status = self._status(self._view(session), rows[0])
             if status not in allowed:
                 raise Rejected(f"cannot {action} a work order that is {status}")
             if session is None:
                 self.db.execute("UPDATE work_orders SET status=? WHERE id=?", (target, order_id))
             else:
-                self.views.setdefault(session, {})[order_id] = target
+                self.views.setdefault(session, {})[order_id] = (target, rows[0]["last_high"])
                 self.views.move_to_end(session)
                 while len(self.views) > MAX_SESSIONS:
                     self.views.popitem(last=False)
@@ -195,7 +202,7 @@ class Service:
             rows = self._rows("SELECT * FROM work_orders ORDER BY last_high DESC, id DESC")
             view = self._view(session)
             for r in rows:
-                r["status"] = view.get(r["id"], r["status"])
+                r["status"] = self._status(view, r)
         done = ("cleared", "closed")
         return sorted(rows, key=lambda r: done.index(r["status"]) + 1 if r["status"] in done else 0)[:200]
 

@@ -7,7 +7,9 @@
     return r.json();
   });
   let began = null, lap = 0;
-  const clicks = new Map(); // order id -> status
+  const clicks = new Map(); // order id -> { status, at: last_high when clicked }
+  // As in service.py: "closed" covers the hours the visitor saw, so new high hours show the order again.
+  const shown = (o, c = clicks.get(o.id)) => !c || (c.status === "closed" && c.at !== o.last_high) ? o.status : c.status;
   const TARGET = { ack: ["acknowledged", ["open"]], close: ["closed", ["open", "acknowledged", "cleared"]] };
   const reply = (body, status = 200) => new Response(JSON.stringify(body), { status });
 
@@ -23,7 +25,7 @@
     const state = new Map();
     for (const [hour, order] of s.changes) if (hour <= now) state.set(order.id, order);
     const done = ["cleared", "closed"];
-    const orders = [...state.values()].map(o => ({ ...o, status: clicks.get(o.id) || o.status }))
+    const orders = [...state.values()].map(o => ({ ...o, status: shown(o) }))
       .sort((a, b) => done.indexOf(a.status) - done.indexOf(b.status) ||
         b.last_high.localeCompare(a.last_high) || b.id - a.id);
 
@@ -47,7 +49,7 @@
       if (!order) return reply({ detail: `not found: ${a}` }, 404);
       if (!allowed.includes(order.status))
         return reply({ detail: `cannot ${b} a work order that is ${order.status}` }, 409);
-      clicks.set(order.id, target);
+      clicks.set(order.id, { status: target, at: order.last_high });
       return reply({ ...order, status: target });
     }
     if (route === "work-orders") return reply(orders);

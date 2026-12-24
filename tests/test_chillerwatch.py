@@ -142,6 +142,25 @@ def test_demo_clicks_stay_with_the_visitor_who_made_them(client):
     assert client.post(f"/api/work-orders/{order}/ack", headers={"X-Session": "a b"}).status_code == 422
 
 
+def test_new_high_hours_reopen_an_order_the_visitor_closed(client):
+    building, order = open_order(client)
+    client.post(f"/api/work-orders/{order}/close")
+    energy, _, _ = synthetic()
+    ts = pd.Timestamp("2017-10-01 04:00")
+    post(client, building, ts, float(energy[building][ts]) * 3)
+    [shown] = client.get("/api/work-orders").json()
+    assert shown["id"] == order and shown["status"] == "open"
+    assert client.post(f"/api/work-orders/{order}/close").json()["status"] == "closed"
+
+
+def test_shared_database_actions_need_the_custom_header(tmp_path):
+    with TestClient(create_app(tmp_path, db_path=str(tmp_path / "cw.db"), replay=False), headers=ME) as c:
+        _, order = open_order(c)
+        del c.headers["X-Session"]  # what a cross-site form post looks like
+        assert c.post(f"/api/work-orders/{order}/ack").status_code == 400
+        assert c.post(f"/api/work-orders/{order}/ack", headers=ME).status_code == 200
+
+
 def test_number_of_remembered_visitors_is_bounded(client, monkeypatch):
     monkeypatch.setattr(service_module, "MAX_SESSIONS", 3)
     _, order = open_order(client)
