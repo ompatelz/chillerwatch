@@ -14,6 +14,7 @@ import pandas as pd
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, field_validator
 
 from .data import load, synthetic
@@ -106,6 +107,7 @@ def create_app(
 
     app = FastAPI(title="ChillerWatch", version="0.1.0", lifespan=lifespan)
     app.state.service = service
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
     @app.middleware("http")
     async def limit_body(request: Request, call_next):
@@ -160,6 +162,10 @@ def create_app(
         end: datetime | None = None,
     ):
         return service.series(building_id, hours, end.replace(tzinfo=None).isoformat() if end else None)
+
+    @app.get("/api/portfolio")
+    def portfolio():
+        return service.recent(72)
 
     @app.get("/api/work-orders")
     def work_orders():

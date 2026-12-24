@@ -149,3 +149,14 @@ def test_finished_replay_restarts_only_in_memory(tmp_path, monkeypatch, in_memor
 
 def test_metrics_served_for_results_card(client):
     assert client.get("/api/metrics").json()["buildings"] == 36
+
+
+def test_portfolio_and_static_assets(client):
+    energy, _, _ = synthetic()
+    building = energy.columns[0]
+    post(client, building, pd.Timestamp("2017-10-01"), 12.5)
+    wall = client.get("/api/portfolio").json()
+    assert set(wall) == set(energy.columns)
+    assert len(wall[building]["kwh"]) == 72 and wall[building]["kwh"][-1] == 12.5
+    for name in ("app.js", "app.css", "fonts/barlow-latin-400-normal.woff2", "fonts/OFL.txt"):
+        assert client.get(f"/static/{name}").status_code == 200, name

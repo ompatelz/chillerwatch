@@ -159,6 +159,25 @@ class Service:
             )
         return rows[::-1]
 
+    def recent(self, hours: int) -> dict[str, dict]:
+        """Last `hours` up to the newest reading, per building, for the wall's sparklines."""
+        with self.lock:
+            now = self._rows("SELECT MAX(ts) AS ts FROM readings")[0]["ts"]
+            if not now:
+                return {}
+            since = (datetime.fromisoformat(now) - timedelta(hours=hours)).isoformat()
+            out = {}
+            for b in self.buildings:
+                rows = self._rows(
+                    "SELECT kwh, hi, high FROM readings WHERE building=? AND ts>? ORDER BY ts", b, since
+                )
+                out[b] = {
+                    "kwh": [r["kwh"] for r in rows],
+                    "hi": [r["hi"] for r in rows],
+                    "high": bool(rows and rows[-1]["high"]),
+                }
+        return out
+
     def summary(self) -> dict:
         with self.lock:
             now = self._rows("SELECT MAX(ts) AS ts FROM readings")[0]["ts"]

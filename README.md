@@ -5,7 +5,7 @@
 [![ci](https://github.com/ompatelz/chillerwatch/actions/workflows/ci.yml/badge.svg)](https://github.com/ompatelz/chillerwatch/actions/workflows/ci.yml)
 [![code licence: MIT](https://img.shields.io/badge/code%20licence-MIT-blue)](LICENSE)
 
-[![Demo: meter replay, a work order with its chart, acknowledge and close, measured results](docs/demo.gif)](docs/demo.mp4)
+[![Demo: the building wall, a work order with its chart and explanation, acknowledge, measured results](docs/demo.gif)](docs/demo.mp4)
 
 [Watch the demo as MP4](docs/demo.mp4) (about 65 s). It is a screen recording of the app running locally on
 real meter data from the test period, replayed faster than real time.
@@ -42,9 +42,10 @@ flowchart LR
 - **Alert rule:** hour is above the band *and* more than 3 robust standard deviations above forecast, for
   3 consecutive hours. Only excess use is flagged. Events within 24 hours extend the same open order.
 
-![Dashboard with a work order selected](docs/dashboard.png)
+![The full dashboard: a wall of 36 building tiles, a chart with a work order, its explanation and the measured results](docs/dashboard.png)
 
-*Real meter data from the held-out test period. The shaded red area is the work order.*
+*Real meter data from the held-out test period, replayed. Amber marks work orders and unusually high hours.
+The wall shows each building's last 72 hours; excess kWh is an estimate (actual minus forecast).*
 
 ## Quickstart
 
@@ -143,4 +144,5 @@ Not everything here is MIT:
 | Files | Licence |
 |---|---|
 | Code, tests, configuration | [MIT](LICENSE) |
+| [`static/fonts/`](src/chillerwatch/static/fonts/) (Barlow, latin subset from [Fontsource](https://fontsource.org)) | [SIL Open Font License 1.1](src/chillerwatch/static/fonts/OFL.txt) |
 | [`src/chillerwatch/artifacts/`](src/chillerwatch/artifacts/) (model, calibration, metrics), [`docs/dashboard.png`](docs/dashboard.png), [`docs/demo.mp4`](docs/demo.mp4), [`docs/demo.gif`](docs/demo.gif) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), derived from BDG2 ([notice](src/chillerwatch/artifacts/NOTICE.md)) |
