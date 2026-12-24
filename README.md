@@ -61,12 +61,15 @@ uv run pytest
 Settings are listed in [.env.example](.env.example) (set them as environment variables). API docs are at `/docs` (FastAPI's page, which loads
 Swagger UI from the jsDelivr CDN; the dashboard itself loads nothing from other hosts).
 
+To post a reading yourself, start the server with `REPLAY=0` (the history then ends on 2017-09-30), and:
+
 ```bash
 curl -X POST http://127.0.0.1:8000/api/readings -H "Content-Type: application/json" \
-  -d '{"building_id":"Wolf_office_Bobbie","timestamp":"2018-01-01T00:00:00","kwh":42.5,"air_temp":3}'
+  -d '{"building_id":"Wolf_office_Bobbie","timestamp":"2017-10-01T00:00:00","kwh":42.5,"air_temp":3}'
 ```
 
-(Use a timestamp newer than the building's latest reading, or run with `REPLAY=0`.)
+A reading must be newer than that building's latest one. While the replay runs, a reading dated far ahead of
+it moves the dashboard's clock there and leaves the wall empty until the replay restarts.
 
 ## Results
 
@@ -142,7 +145,7 @@ Full numbers: [metrics.json](src/chillerwatch/artifacts/metrics.json).
 as a non-root user. [render.yaml](render.yaml) targets Render's free plan (512 MB). Not deployed yet.
 
 Measured on a Windows laptop, not on Linux or Render: the server answers about 10 s after starting, the
-168-hour warm-up finishes about 5 s later, and memory peaked at 182 MB while replaying most of the test
+168-hour warm-up finishes about 5 s later, and memory peaked at 182 MB while replaying the test
 quarter. A small shared CPU will be several times slower. Responses carry a Content-Security-Policy and the
 usual security headers.
 
