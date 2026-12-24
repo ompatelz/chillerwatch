@@ -3,14 +3,19 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_dispatch:
+    inputs:
+      fetch_data:
+        description: Build the image with real meter data (1) or synthetic (0)
+        default: "1"
 permissions:
   contents: read
 jobs:
   test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v6
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v7
         with:
           python-version: "3.12"
       - run: uv sync --locked
@@ -21,10 +26,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: test
     steps:
-      - uses: actions/checkout@v4
-      # Synthetic data only: CI should not pull the 175 MB upstream file on every push.
-      - run: docker build --build-arg FETCH_DATA=0 -t chillerwatch .
+      - uses: actions/checkout@v5
+      # Synthetic data only: pushes should not pull the 175 MB upstream file; run manually to test real data.
+      - run: docker build --build-arg FETCH_DATA=${{ inputs.fetch_data == '1' && '1' || '0' }} -t chillerwatch .
       - run: docker run -d -p 8000:8000 -e REPLAY_WARMUP_HOURS=72 --name cw chillerwatch
-      - run: curl --retry 20 --retry-delay 3 --retry-all-errors -fsS http://localhost:8000/api/status
+      - run: curl --retry 20 --retry-delay 3 --retry-all-errors -fsS http://localhost:8000/api/status | head -c 200
       - if: failure()
         run: docker logs cw
