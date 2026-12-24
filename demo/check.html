@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Run ChillerWatch's forecast and alert rule on your own hourly meter CSV, in your browser, and print the report.">
+<title>Check your meter file | ChillerWatch</title>
+<link rel="stylesheet" href="static/app.css">
+<link rel="stylesheet" href="check.css">
+</head>
+<body>
+<header class="bar">
+  <div class="wrap">
+    <a class="brand" href="./">ChillerWatch</a>
+    <nav aria-label="Sections"><a href="./">Demo dashboard</a><a href="https://github.com/ompatelz/chillerwatch">Source code</a></nav>
+  </div>
+</header>
+<main class="wrap check">
+  <section class="ask">
+    <h1>Check your own meter file</h1>
+    <p class="lede">Choose one building's hourly meter readings. You get the times in the last 30 days when it used
+      well above its forecast, the estimated extra kWh, and a report you can print or save as a PDF.</p>
+    <p><strong>Your file is not uploaded.</strong> The project's Python code and model run inside this browser tab.
+      The first run downloads the Python runtime (tens of MB) from the jsDelivr CDN.</p>
+    <ul class="needs">
+      <li>CSV with a header line: <code>timestamp,kwh,air_temp</code> (<code>air_temp</code> in °C is optional)</li>
+      <li>One row per hour, local time, written like <code>2025-03-04 14:00</code></li>
+      <li><code>kwh</code> is the energy used in that hour, not a running meter total</li>
+      <li>At least 115 days: 29 to start, 8 weeks or more to learn what is normal, 30 to check</li>
+    </ul>
+    <p class="note" id="evidence"></p>
+    <form id="form">
+      <label>Building type
+        <select id="use">
+          <option>Office</option><option>Education</option><option>Lodging/residential</option>
+          <option>Public services</option><option>Entertainment/public assembly</option><option>Other</option>
+        </select></label>
+      <label>Your price per kWh, optional <input type="number" id="price" min="0" step="any" inputmode="decimal"></label>
+      <label>Meter file <input type="file" id="file" accept=".csv,text/csv"></label>
+      <button type="button" id="sample">Or try a sample file</button>
+    </form>
+    <p class="note">The sample is real 2017 data from one office building the model was trained on, picked because it has alerts
+      (<a href="sample.csv" download>download it</a> to see the format). Data: Building Data Genome Project 2
+      (Miller et al.), rounded and excerpted,
+      <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> (<a href="py/NOTICE.md">notice</a>).</p>
+    <p class="problem" id="status" role="status" hidden></p>
+  </section>
+
+  <article id="report" hidden aria-labelledby="reportTitle">
+    <div class="reporthead">
+      <h2 id="reportTitle">Alert report</h2>
+      <button type="button" id="print" class="primary">Print or save as PDF</button>
+    </div>
+    <p id="about"></p>
+    <dl class="totals" id="totals"></dl>
+    <p class="warn" id="warn" hidden></p>
+    <h3>Alerts, largest estimated excess first</h3>
+    <div class="scroll" tabindex="0" role="region" aria-label="Alerts"><table><thead><tr><th scope="col">From</th>
+      <th scope="col">To</th><th scope="col">Hours</th><th scope="col">Used kWh</th><th scope="col">Forecast kWh</th>
+      <th scope="col">Estimated excess kWh</th><th scope="col">Estimated cost</th><th scope="col">Peak</th></tr></thead>
+      <tbody id="rows"></tbody></table></div>
+    <p id="none" hidden>No run of hours met the alert rule. That is not proof nothing is wrong: a steady waste that was
+      already there while the model learned what is normal looks normal to it.</p>
+    <h3>The 30 days checked</h3>
+    <p class="key"><span><i class="k-line"></i>actual kWh</span><span><i class="k-top"></i>top of 90% band</span>
+      <span><i class="k-high"></i>unusually high hour</span></p>
+    <svg id="chart" viewBox="0 0 1000 260" preserveAspectRatio="none" role="img"></svg>
+    <h3>How far to trust this</h3>
+    <ul id="trust"></ul>
+    <h3>Assumptions behind the estimates</h3>
+    <ul id="assumptions"></ul>
+  </article>
+</main>
+<script src="check.js"></script>
+</body>
+</html>

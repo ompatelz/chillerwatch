@@ -9,6 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from chillerwatch import app as app_module
+from chillerwatch import check as checker
 from chillerwatch import service as service_module
 from chillerwatch import whatif
 from chillerwatch.app import create_app
@@ -73,6 +74,21 @@ def test_static_demo_is_recorded_from_the_backend(tmp_path):
     html = demo.page()
     assert "Content-Security-Policy" in html and "Static demo" in html
     assert 'src="/' not in html and 'href="/' not in html
+    assert 'href="check.html"' in html
+
+    energy, temp, info = synthetic()
+    demo.check_page(tmp_path, energy, temp, info.use)
+    assert checker.parse((tmp_path / "sample.csv").read_text())[0].kwh.notna().all()
+    script = (tmp_path / "check.js").read_text(encoding="utf-8")
+    for name in (
+        "__init__.py",
+        "data.py",
+        "model.py",
+        "check.py",
+        "artifacts/model.txt",
+        "artifacts/meta.json",
+    ):
+        assert f'"{name}"' in script and (tmp_path / "py" / name).exists(), name
 
 
 def test_injection_and_scoring():
@@ -320,3 +336,71 @@ def test_open_order_share_falls_when_old_orders_are_cleared(monkeypatch):
     assert 0 < share[0] < share[1] <= 1
     assert model.min_run == model.meta["min_run"]
     assert service_module.CLEAR_AFTER.days == 3
+
+
+def meter_csv(energy, temp) -> str:
+    frame = pd.DataFrame({"kwh": energy, "air_temp": temp})
+    return frame.to_csv(index_label="timestamp", date_format="%Y-%m-%d %H:%M")
+
+
+def test_check_flags_a_fault_in_an_uploaded_file_and_learns_only_from_before_it():
+    energy, temp, _ = synthetic()  # made-up buildings, six months, spikes every 13 days
+    y, t = energy.iloc[:, 0].copy(), temp.iloc[:, 0]
+    y.iloc[-200:-190] *= 2
+    model = Forecaster.load()
+    result = checker.check(meter_csv(y, t), "Office", model)
+    fault = y.index[-200]
+    [hit] = [a for a in result["alerts"] if a["start"] <= fault.isoformat() <= a["end"]]
+    assert hit["excess_kwh"] == pytest.approx(hit["used_kwh"] - hit["forecast_kwh"]) and hit["excess_kwh"] > 0
+    assert len(result["series"]["kwh"]) == 24 * checker.CHECK_DAYS
+
+    start = pd.Timestamp(result["from"])
+    changed = y.copy()
+    changed.loc[start:] *= 5
+    frames = [checker.parse(meter_csv(v, t))[0] for v in (y, changed)]
+    first, second = (checker.calibration(model, f, "Office", start) for f in frames)
+    assert first == second
+
+
+def test_check_refuses_files_it_cannot_judge_honestly():
+    model = Forecaster.load()
+    energy, temp, _ = synthetic()
+    y, t = energy.iloc[:, 0], temp.iloc[:, 0]
+    gaps = y.copy()
+    gaps.iloc[-500:] = np.nan
+    for text, message in [
+        (meter_csv(y[-24 * 100 :], t[-24 * 100 :]), "too short"),
+        (meter_csv(gaps, t), "missing hours"),
+        ("time,power\n1,2\n", "must name the columns"),
+        ("timestamp,kwh\n03/04/2025 14:00,5\n", "line 2: timestamps"),
+        ("timestamp,kwh\n2025-03-04 14:15,5\n", "on the hour"),
+        ("timestamp,kwh\n2025-13-04 14:00,5\n", "not a real date"),
+        ('timestamp,kwh\n2025-03-04 14:00,"1,5"\n', "not a number"),
+        ("timestamp,kwh\n2025-03-04 14:00,inf\n", "not a number"),
+        ("timestamp,kwh\n", "no readings"),
+    ]:
+        with pytest.raises(ValueError, match=message):
+            checker.check(text, "Office", model)
+
+
+def test_check_parse_reports_what_it_changed():
+    text = "Timestamp,kWh\n2025-03-04 14:00,0\n2025-03-04 14:00,7\n2025-03-04 16:00,3\n"
+    frame, notes = checker.parse(text)
+    assert len(frame) == 3 and frame.kwh.isna().sum() == 2 and frame.kwh.iloc[-1] == 3
+    assert len(notes) == 3
+
+
+def test_unseen_evaluation_runs_on_buildings_outside_the_model(tmp_path):
+    path = Path(__file__).parents[1] / "scripts" / "evaluate_unseen.py"
+    spec = importlib.util.spec_from_file_location("evaluate_unseen", path)
+    unseen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(unseen)
+
+    energy, temp, info = synthetic()
+    energy.iloc[:, :2].to_csv(tmp_path / "energy.csv", index_label="timestamp")
+    info.iloc[:2].to_csv(tmp_path / "buildings.csv")
+    temp.iloc[:, :1].set_axis(["synthetic"], axis=1).rename_axis(columns="site_id").stack().rename(
+        "airTemperature"
+    ).reset_index().to_csv(tmp_path / "weather.csv", index=False)
+    result = unseen.evaluate(tmp_path, Forecaster.load())
+    assert result["buildings"] == 2 and result["model"]["events"] > 0

@@ -27,11 +27,11 @@ button.primary { background:var(--water); border-color:var(--water); color:#0520
         text-align:center }
 .demo strong { color:var(--amber) }
 .bar { border-bottom:1px solid var(--line) }
-.bar .wrap { display:flex; align-items:center; gap:28px; min-height:60px }
+.bar .wrap { display:flex; flex-wrap:wrap; align-items:center; gap:0 28px; min-height:60px }
 .brand { display:flex; align-items:center; gap:10px; font:600 24px var(--display) }
 .brand svg { width:30px; height:30px; fill:none; stroke:var(--water); stroke-width:3; stroke-linejoin:round }
-.bar nav { display:flex; gap:4px }
-.bar nav a { color:var(--muted); text-decoration:none; padding:10px 12px; border-radius:6px }
+.bar nav { display:flex; flex-wrap:wrap; gap:4px }
+.bar nav a { white-space:nowrap; color:var(--muted); text-decoration:none; padding:10px 12px; border-radius:6px }
 .bar nav a:hover { color:var(--ink); background:var(--panel) }
 .clock { margin-left:auto; color:var(--muted) } .clock b { color:var(--ink); margin-left:6px }
 .dot { display:inline-block; width:9px; height:9px; border-radius:50%; background:var(--ok); margin-right:8px }
@@ -146,7 +146,7 @@ footer { border-top:1px solid var(--line); padding:18px 0 28px; color:var(--mute
 }
 @media (max-width:640px) {
   .wrap { width:calc(100% - 24px) }
-  .bar .wrap { flex-wrap:wrap; gap:0 12px; padding:8px 0 }
+  .bar .wrap { gap:0 12px; padding:8px 0 }
   .bar nav { order:3; width:100%; justify-content:space-between } .bar nav a { padding:10px 4px }
   .clock { font-size:14px }
   .totals { width:100% } .totals div { padding:12px; flex:1; min-width:0 } .totals dd { font-size:30px }
@@ -163,3 +163,6 @@ footer { border-top:1px solid var(--line); padding:18px 0 28px; color:var(--mute
   .fresh { box-shadow:0 0 0 2px var(--amber) }
 }
 .nw { white-space:nowrap }
+.cta { margin-top:16px; color:var(--muted); font-size:14px }
+.cta .go { display:inline-block; margin:0 12px 6px 0; padding:10px 18px; border-radius:6px; background:var(--water);
+           color:#052029; font-size:16px; font-weight:600; text-decoration:none }

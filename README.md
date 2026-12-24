@@ -7,6 +7,11 @@
 A static page replaying historical 2017 meter data (not a live building): click a building, read why it was flagged,
 acknowledge or close the work order. Nothing to install, and your clicks stay in your browser tab.
 
+**[Check your own meter file](https://ompatelz.github.io/chillerwatch/check.html):** choose an hourly CSV
+(`timestamp,kwh`, optional `air_temp`, at least 115 days) and get a printable alert report for its last 30 days, with
+estimated excess kWh and the assumptions behind it. The project's Python code and model run in your browser
+(Pyodide, downloaded from jsDelivr); the file is not uploaded.
+
 **[Try the alert rule](https://ompatelz.github.io/chillerwatch/#try):** move the sensitivity and hours-in-a-row
 sliders and see which synthetic faults are caught and missed, the false alarms, and what the extra kWh would cost
 at a price you type. Every setting is computed in advance by [whatif.py](src/chillerwatch/whatif.py) with the same
@@ -135,6 +140,22 @@ real unusual use in the raw data, but that cannot be verified, so they count aga
 
 Full numbers: [metrics.json](src/chillerwatch/artifacts/metrics.json).
 
+### Buildings the model never saw
+
+The same model on 50 other buildings from the dataset, with scale and band learned per building from the quarter before
+the test quarter, as the file check does. Some are on the same sites as training buildings.
+
+| Test quarter, 50 untrained buildings | ChillerWatch | Seasonal naive |
+|---|---|---|
+| Forecast MAE (% of mean use, median) | **9.4%** | 13.9% |
+| Recall on synthetic anomalies | **60%** | 49% |
+| Precision on synthetic anomalies | **54%** | 48% |
+
+So nearly half of alerts match no injected event. Without outdoor temperature: recall 58%, precision 56%. The page
+checks 30 days with the same quarter of history; a shorter history (8 weeks is the minimum) was not measured.
+Full numbers: [unseen.json](src/chillerwatch/artifacts/unseen.json), written by
+[scripts/evaluate_unseen.py](scripts/evaluate_unseen.py).
+
 ## Limitations
 
 - More than a third of alerts did not match an injected event. This is a triage aid, not a fault diagnosis.
@@ -142,8 +163,8 @@ Full numbers: [metrics.json](src/chillerwatch/artifacts/metrics.json).
 - A fault lasting more than a day enters the lag features and slowly looks normal. Low use is never flagged.
 - Holidays are not modelled. The forecast uses the observed outdoor temperature; a true day-ahead forecast
   would have to use a weather forecast and would likely do worse.
-- New buildings need about four weeks of history plus calibration; the intake API only accepts the
-  buildings loaded at startup.
+- New buildings need about four weeks of history plus calibration. The file check does this from your CSV; the intake
+  API only accepts the buildings loaded at startup.
 - One process with SQLite. The default database is in memory, so a restart starts the replay again.
 - Work order buttons have no authentication; `API_KEY` protects only the intake endpoint. With the default
   in-memory database (the public demo) **acknowledge and close change only the clicking browser's view**,
@@ -185,7 +206,8 @@ is [CC BY-SA 3.0 Unported](https://creativecommons.org/licenses/by-sa/3.0/), so 
 governing the source data. The dataset's [Zenodo record](https://zenodo.org/records/3887306) is tagged CC BY 4.0,
 which is more permissive; the stricter repository licence is followed here. **No raw data is committed**; it is
 downloaded from the source. The live demo publishes rounded excerpts of the 36 sampled buildings (three weeks of
-readings with forecasts, and fault and alert summaries for the test quarter), shared as an adaptation under
+readings with forecasts, fault and alert summaries for the test quarter, and a 150-day sample file from one office
+building), shared as an adaptation under
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), which 3.0 allows.
 
 Not everything here is MIT:
@@ -194,4 +216,4 @@ Not everything here is MIT:
 |---|---|
 | Code, tests, configuration | [MIT](LICENSE) |
 | [`static/fonts/`](src/chillerwatch/static/fonts/) (Barlow, latin subset from [Fontsource](https://fontsource.org)) | [SIL Open Font License 1.1](src/chillerwatch/static/fonts/OFL.txt) |
-| [`src/chillerwatch/artifacts/`](src/chillerwatch/artifacts/) (model, calibration, metrics), the live demo's `snapshot.json` and `whatif.json`, [`docs/dashboard.png`](docs/dashboard.png), [`docs/try-rule.png`](docs/try-rule.png), [`docs/demo.mp4`](docs/demo.mp4) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), derived from BDG2 ([notice](src/chillerwatch/artifacts/NOTICE.md)) |
+| [`src/chillerwatch/artifacts/`](src/chillerwatch/artifacts/) (model, calibration, metrics), the live demo's `snapshot.json`, `whatif.json` and `sample.csv`, [`docs/dashboard.png`](docs/dashboard.png), [`docs/try-rule.png`](docs/try-rule.png), [`docs/demo.mp4`](docs/demo.mp4) | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), derived from BDG2 ([notice](src/chillerwatch/artifacts/NOTICE.md)) |

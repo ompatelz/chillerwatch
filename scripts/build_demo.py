@@ -11,6 +11,7 @@ from pathlib import Path
 import pandas as pd
 
 from chillerwatch.app import REPLAY_START, STATIC, build, replay_hour
+from chillerwatch.check import check
 from chillerwatch.data import load
 from chillerwatch.model import ARTIFACT_DIR, Forecaster
 from chillerwatch.whatif import sweep
@@ -95,7 +96,13 @@ def page() -> str:
     edits = [
         (
             '<a href="#console">Work orders</a>',
-            '<a href="#console">Work orders</a><a href="#try">Try the rule</a>',
+            '<a href="#console">Work orders</a><a href="#try">Try the rule</a>'
+            '<a href="check.html">Your data</a>',
+        ),
+        (
+            '<p class="replay">',
+            '<p class="cta"><a class="go" href="check.html">Check your own meter file</a> '
+            "Runs in your browser; the file is not uploaded.</p>\n        " + '<p class="replay">',
         ),
         (
             "work order when a building stays high for four hours.",
@@ -132,6 +139,27 @@ def page() -> str:
     return html
 
 
+def check_page(out: Path, energy: pd.DataFrame, temp: pd.DataFrame, use: pd.Series) -> None:
+    """The "check your own file" page, with the Python it runs and a sample meter file."""
+    for name in ("check.html", "check.js", "check.css"):
+        shutil.copy(ROOT / "demo" / name, out)
+    (out / "py" / "artifacts").mkdir(parents=True, exist_ok=True)
+    for name in ("__init__.py", "data.py", "model.py", "check.py"):
+        shutil.copy(ARTIFACT_DIR.parent / name, out / "py" / name)
+    for name in ("model.txt", "meta.json"):
+        shutil.copy(ARTIFACT_DIR / name, out / "py" / "artifacts" / name)
+    for name in ("unseen.json", "NOTICE.md"):
+        shutil.copy(ARTIFACT_DIR / name, out / "py" / name)
+    model = Forecaster.load()
+    # An office whose last 30 days raise an alert, so the sample shows what a report looks like.
+    for building in (b for b in energy if use[b] == "Office"):
+        sample = pd.DataFrame({"kwh": energy[building], "air_temp": temp[building]}).iloc[-24 * 150 :]
+        text = sample.round(1).to_csv(index_label="timestamp", date_format="%Y-%m-%d %H:%M")
+        if check(text, "Office", model)["alerts"]:
+            break
+    (out / "sample.csv").write_text(text, encoding="utf-8", newline="\n")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=ROOT / "data")
@@ -150,6 +178,7 @@ def main() -> None:
     panel = {"attribution": ATTRIBUTION} | sweep(energy, temp, info.use, Forecaster.load())
     whatif = json.dumps(panel, separators=(",", ":"), allow_nan=False)
     (args.out / "whatif.json").write_text(whatif, encoding="utf-8")
+    check_page(args.out, energy, temp, info.use)
     print(f"wrote {args.out} (snapshot {len(snapshot) / 1024:.0f} KiB, whatif {len(whatif) / 1024:.0f} KiB)")
 
 

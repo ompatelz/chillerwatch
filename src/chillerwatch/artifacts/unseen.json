@@ -1,0 +1,40 @@
+{
+  "buildings": 50,
+  "skipped_too_many_gaps": 0,
+  "test": "2017-10-01 to 2017-12-31",
+  "mae_pct_median": 9.431923776707606,
+  "naive_mae_pct_median": 13.863697446199588,
+  "buildings_where_model_beats_naive_mae": 45,
+  "model": {
+    "recall": 0.6022222222222222,
+    "precision": 0.5444234404536862,
+    "unmatched_alerts_per_building_week": 0.3667391304347826,
+    "events": 450
+  },
+  "seasonal_naive": {
+    "recall": 0.4911111111111111,
+    "precision": 0.4775510204081633,
+    "unmatched_alerts_per_building_week": 0.38956521739130434,
+    "events": 450
+  },
+  "without_temperature": {
+    "buildings": 50,
+    "skipped_too_many_gaps": 0,
+    "test": "2017-10-01 to 2017-12-31",
+    "mae_pct_median": 9.49364724626998,
+    "naive_mae_pct_median": 13.863697446199588,
+    "buildings_where_model_beats_naive_mae": 45,
+    "model": {
+      "recall": 0.5777777777777777,
+      "precision": 0.5589430894308943,
+      "unmatched_alerts_per_building_week": 0.33021739130434785,
+      "events": 450
+    },
+    "seasonal_naive": {
+      "recall": 0.4911111111111111,
+      "precision": 0.4775510204081633,
+      "unmatched_alerts_per_building_week": 0.38956521739130434,
+      "events": 450
+    }
+  }
+}
