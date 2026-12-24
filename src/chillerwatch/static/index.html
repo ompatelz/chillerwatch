@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ChillerWatch</title>
+<style>
+  :root { color-scheme:light dark; --bg:#f5f6f8; --card:#fff; --ink:#18212f; --muted:#5d6878; --line:#dde1e7; --actual:#1f5fbf;
+          --band:#cfd8e6; --fc:#6b7689; --bad:#c4321c; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#10151d; --card:#19202b; --ink:#e8ecf2; --muted:#9aa5b6; --line:#2c3645; --actual:#6aa6ff;
+            --band:#2b374b; --fc:#8d98ab; --bad:#ff7059; }
+  }
+  * { box-sizing:border-box }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.45 system-ui, sans-serif }
+  header, main { max-width:1200px; margin:0 auto; padding:16px }
+  h1 { font-size:20px; margin:0 } h2 { font-size:15px; margin:0 0 8px }
+  .muted { color:var(--muted) }
+  main { display:grid; grid-template-columns:360px 1fr; gap:16px; padding-top:0 }
+  @media (max-width:800px) { main { grid-template-columns:1fr } }
+  section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px; min-width:0 }
+  ul { list-style:none; margin:0; padding:0; max-height:70vh; overflow:auto }
+  li { border-top:1px solid var(--line); padding:8px 0 }
+  button, select { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line);
+                   border-radius:6px; padding:4px 10px; cursor:pointer }
+  button.order { border:0; padding:0; text-align:left; width:100% }
+  li.selected { box-shadow:inset 3px 0 var(--actual); padding-left:8px }
+  li.closed { opacity:.6 }
+  .tag { font-size:12px; border:1px solid var(--line); border-radius:99px; padding:0 8px }
+  .tag.open { color:var(--bad); border-color:var(--bad) }
+  svg { width:100%; height:auto; display:block } svg text { fill:var(--muted); font-size:11px }
+  .legend span { margin-right:14px } .legend i { display:inline-block; width:12px; height:8px; margin-right:4px }
+</style>
+</head>
+<body>
+<header>
+  <h1>ChillerWatch</h1>
+  <div class="muted"><span id="source"></span> · meter time <b id="now">…</b></div>
+</header>
+<main>
+  <section aria-label="Work orders">
+    <h2>Work orders (<span id="count">0</span> open)</h2>
+    <ul id="orders"></ul>
+  </section>
+  <section aria-label="Consumption chart">
+    <label>Building <select id="building"></select></label>
+    <button id="live" type="button">Follow live</button>
+    <p id="why" aria-live="polite"></p>
+    <svg id="chart" viewBox="0 0 800 340" role="img" aria-label="Hourly energy use against forecast band"></svg>
+    <p class="legend muted">
+      <span><i style="background:var(--actual)"></i>actual kWh</span>
+      <span><i style="background:var(--fc)"></i>day-ahead forecast</span>
+      <span><i style="background:var(--band)"></i>90% band</span>
+      <span><i style="background:var(--bad)"></i>unusually high hour</span>
+    </p>
+  </section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let building = null, selected = Number(location.hash.slice(1)) || null, orders = []; // #12 links to order 12
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const when = t => t ? t.slice(0, 16).replace("T", " ") : "…";
+
+async function get(url, options) {
+  const res = await fetch(url, options);
+  if (!res.ok) throw new Error((await res.json()).detail || res.status);
+  return res.json();
+}
+
+function drawOrders() {
+  $("count").textContent = orders.filter(o => o.status !== "closed").length;
+  $("orders").innerHTML = orders.map(o => `
+    <li class="${o.status} ${selected === o.id ? "selected" : ""}">
+      <button type="button" class="order" data-id="${o.id}">
+        <span class="tag ${o.status}">${o.status}</span> <b>#${o.id}</b> ${esc(o.building)}<br>
+        <span class="muted">${when(o.started)} · +${Math.round(o.excess_kwh)} kWh over forecast ·
+        peak ${o.peak_ratio.toFixed(1)}×</span>
+      </button>
+      ${o.status === "open" ? `<button type="button" data-act="ack" data-id="${o.id}">Acknowledge</button>` : ""}
+      ${o.status !== "closed" ? `<button type="button" data-act="close" data-id="${o.id}">Close</button>` : ""}
+    </li>`).join("") || `<li class="muted">No work orders yet.</li>`;
+}
+
+function drawChart(rows, order) {
+  const W = 800, H = 340, L = 48, B = 22, n = rows.length;
+  if (!n) { $("chart").innerHTML = ""; return; }
+  const max = Math.max(1, ...rows.flatMap(r => [r.kwh || 0, r.hi || 0])) * 1.08;
+  const x = i => L + i * (W - L - 6) / Math.max(n - 1, 1);
+  const y = v => H - B - v / max * (H - B - 8);
+  const line = key => rows.map((r, i) => r[key] == null ? "" :
+    `${i && rows[i - 1][key] != null ? "L" : "M"}${x(i)},${y(r[key])}`).join("");
+  const scored = rows.map((r, i) => [r, i]).filter(([r]) => r.hi != null);
+  const band = scored.length ? "M" + scored.map(([r, i]) => `${x(i)},${y(r.hi)}`).join("L") + "L" +
+    scored.reverse().map(([r, i]) => `${x(i)},${y(r.lo)}`).join("L") + "Z" : "";
+  let out = "";
+  for (let k = 0; k <= 4; k++) {
+    const v = max * k / 4;
+    out += `<line x1="${L}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/>` +
+           `<text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${Math.round(v)}</text>`;
+  }
+  rows.forEach((r, i) => {
+    if (r.ts.slice(11, 13) === "00" && (n < 200 || new Date(r.ts).getDay() === 1))
+      out += `<text x="${x(i)}" y="${H - 6}" text-anchor="middle">${r.ts.slice(5, 10)}</text>`;
+    if (order && r.ts >= order.started && r.ts <= order.last_high)
+      out += `<rect x="${x(i) - 2}" y="4" width="5" height="${H - B - 4}" fill="var(--bad)" opacity=".12"/>`;
+  });
+  out += `<path d="${band}" fill="var(--band)"/>` +
+    `<path d="${line("forecast")}" fill="none" stroke="var(--fc)" stroke-dasharray="4 3"/>` +
+    `<path d="${line("kwh")}" fill="none" stroke="var(--actual)" stroke-width="1.8"/>` +
+    rows.map((r, i) => r.high ? `<circle cx="${x(i)}" cy="${y(r.kwh)}" r="3" fill="var(--bad)"/>` : "").join("");
+  $("chart").innerHTML = out;
+}
+
+async function refresh() {
+  const status = await get("/api/status");
+  $("source").textContent = status.source;
+  $("now").textContent = when(status.now);
+  if (!building) {
+    building = status.buildings[0].id;
+    $("building").innerHTML = status.buildings.map(b => `<option>${esc(b.id)}</option>`).join("");
+  }
+  orders = await get("/api/work-orders");
+  drawOrders();
+  const order = orders.find(o => o.id === selected);
+  if (order) $("building").value = building = order.building;
+  let url = `/api/readings/${encodeURIComponent(building)}?hours=168`;
+  if (order) {
+    // two days of context before the event, one day after
+    const end = new Date(order.last_high + "Z"); end.setUTCHours(end.getUTCHours() + 24);
+    url += `&end=${end.toISOString().slice(0, 19)}`;
+  }
+  drawChart(await get(url), order);
+  $("why").textContent = order ?
+    `Work order #${order.id}: at least 3 hours in a row above the forecast band, ` +
+    `+${Math.round(order.excess_kwh)} kWh in the flagged hours, peak ${order.peak_ratio.toFixed(1)}× forecast ` +
+    `(${when(order.started)} to ${when(order.last_high)}).` : "Latest 7 days.";
+}
+
+$("orders").addEventListener("click", async e => {
+  const btn = e.target.closest("button");
+  if (!btn) return;
+  const id = Number(btn.dataset.id);
+  if (btn.dataset.act) {
+    await get(`/api/work-orders/${id}/${btn.dataset.act}`, { method: "POST" }).catch(err => alert(err.message));
+  } else {
+    selected = id;
+    building = orders.find(o => o.id === id).building;
+    $("building").value = building;
+  }
+  refresh();
+});
+$("building").addEventListener("change", e => { building = e.target.value; selected = null; refresh(); });
+$("live").addEventListener("click", () => { selected = null; refresh(); });
+
+(async function loop() {
+  // Skip redraws while a button has focus, so keyboard users do not lose their place.
+  try { if (!$("orders").contains(document.activeElement)) await refresh(); }
+  catch (err) { $("why").textContent = `Cannot reach the server: ${err.message}`; }
+  setTimeout(loop, 2000);
+})();
+</script>
+</body>
+</html>
