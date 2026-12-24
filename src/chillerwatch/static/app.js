@@ -251,13 +251,16 @@ async function refresh() {
   }
   const order = orders.find(o => o.id === selected);
   if (order) building = order.building;
-  let url = `api/readings/${encodeURIComponent(building)}?hours=168`;
+  let hours = 168, end = "";
   if (order) {
     // several days of context before the event, one day after
-    const end = new Date(order.last_high + "Z"); end.setUTCHours(end.getUTCHours() + 24);
-    url += `&end=${end.toISOString().slice(0, 19)}`;
+    const to = new Date(order.last_high + "Z"); to.setUTCHours(to.getUTCHours() + 24);
+    // ...and always back past the first high hour, however long the order has run (API limit 1000).
+    const span = Math.ceil((to - new Date(order.started + "Z")) / 36e5) + 24;
+    hours = Math.min(1000, Math.max(hours, span));
+    end = `&end=${to.toISOString().slice(0, 19)}`;
   }
-  const series = await get(url);
+  const series = await get(`api/readings/${encodeURIComponent(building)}?hours=${hours}${end}`);
   if (mine !== turn) return;
   rows = series;
   $("source").textContent = `Source: ${status.source}.`;
