@@ -66,7 +66,7 @@ def run(text, use):
   }
 
   function show() {
-    const r = last, price = $("price").valueAsNumber, priced = price >= 0;
+    const r = last, price = $("price").valueAsNumber, priced = price >= 0 && price <= 1e9;
     const alerts = [...r.alerts].sort((a, b) => b.excess_kwh - a.excess_kwh);
     const excess = alerts.reduce((s, a) => s + a.excess_kwh, 0);
     const cost = v => priced ? fmt(v * price) : "–";

@@ -377,6 +377,7 @@ def test_check_refuses_files_it_cannot_judge_honestly():
         ("timestamp,kwh\n2025-13-04 14:00,5\n", "not a real date"),
         ('timestamp,kwh\n2025-03-04 14:00,"1,5"\n', "not a number"),
         ("timestamp,kwh\n2025-03-04 14:00,inf\n", "not a number"),
+        ("timestamp,kwh\n2025-03-04 14:00,1e308\n", "not a number"),
         ("timestamp,kwh\n", "no readings"),
     ]:
         with pytest.raises(ValueError, match=message):

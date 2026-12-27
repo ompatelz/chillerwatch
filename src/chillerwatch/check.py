@@ -52,10 +52,12 @@ def parse(text: str) -> tuple[pd.DataFrame, list[str]]:
         text = raw[columns[name]].str.strip()
         blank = text.isna() | text.str.lower().isin(["", "nan", "null"])
         values = pd.to_numeric(text.mask(blank), errors="coerce")
-        bad = ~blank & ~np.isfinite(values.to_numpy(dtype=float))
+        bad = ~blank & ~(np.abs(values.to_numpy(dtype=float)) <= 1e9)  # also catches inf and nan
         if bad.any():
             line = int(np.argmax(bad)) + 2
-            raise ValueError(f"line {line}: `{name}` is not a number (use a point for decimals, no units)")
+            raise ValueError(
+                f"line {line}: `{name}` is not a usable number (use a point for decimals, no units)"
+            )
         return values.to_numpy(dtype=float)
 
     stamps = raw[columns["timestamp"]].str.strip()

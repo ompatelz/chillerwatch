@@ -62,7 +62,7 @@
       const total = sum(faults.map(f => f[4])), saveable = sum(ahead.filter(v => v > 0));
       const missed = sum(faults.filter((_, i) => ahead[i] < 0).map(f => f[4]));
       const rate = price.valueAsNumber;
-      const cost = v => rate >= 0 ? `, about ${fmt(v * rate)} at your price` : " (type a price to see the cost)";
+      const cost = v => rate >= 0 && rate <= 1e9 ? `, about ${fmt(v * rate)} at your price` : " (type a price to see the cost)";
       $("money").replaceChildren(...[
         `The added faults used ${fmt(total)} extra kWh${cost(total)}.`,
         `Still ahead when the alert fired: ${fmt(saveable)} kWh${cost(saveable)}.`,
