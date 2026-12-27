@@ -16,7 +16,7 @@ from chillerwatch.app import create_app
 from chillerwatch.data import synthetic
 from chillerwatch.model import Forecaster, band, calibrate, features, is_high, runs, slot, slots
 from chillerwatch.service import Service
-from chillerwatch.train import TEST_START, evaluate_detection, inject, score_events
+from chillerwatch.train import TEST_START, evaluate_detection, inject, median_baseline, score_events
 
 
 def test_features_never_look_closer_than_24_hours():
@@ -28,6 +28,14 @@ def test_features_never_look_closer_than_24_hours():
     pd.testing.assert_series_equal(
         features(y, temp, "Office").iloc[-1], features(changed, temp, "Office").iloc[-1]
     )
+
+
+def test_median_baseline_is_the_median_of_loads_at_least_24_hours_old():
+    index = pd.date_range("2017-01-01", periods=800, freq="h")
+    y = pd.Series(np.arange(800.0), index=index)
+    last = median_baseline(features(y, pd.Series(10.0, index=index), "Office"))[-1]
+    # lag24 775, lag168 631, lag336 463, median of the four weekly lags 379
+    assert last == (463 + 631) / 2
 
 
 def test_runs_needs_enough_consecutive_hours():

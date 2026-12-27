@@ -17,6 +17,13 @@
     "unmatched_alerts_per_building_week": 0.38956521739130434,
     "events": 450
   },
+  "median_mae_pct_median": 11.715149967827942,
+  "median_of_past_loads": {
+    "recall": 0.5111111111111111,
+    "precision": 0.5485327313769752,
+    "unmatched_alerts_per_building_week": 0.30434782608695654,
+    "events": 450
+  },
   "without_temperature": {
     "buildings": 50,
     "skipped_too_many_gaps": 0,
@@ -34,6 +41,13 @@
       "recall": 0.4911111111111111,
       "precision": 0.4775510204081633,
       "unmatched_alerts_per_building_week": 0.38956521739130434,
+      "events": 450
+    },
+    "median_mae_pct_median": 11.715149967827942,
+    "median_of_past_loads": {
+      "recall": 0.5111111111111111,
+      "precision": 0.5485327313769752,
+      "unmatched_alerts_per_building_week": 0.30434782608695654,
       "events": 450
     }
   }

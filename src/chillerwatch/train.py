@@ -1,4 +1,4 @@
-"""Train on a time split, compare with seasonal-naive, and evaluate detection on injected anomalies."""
+"""Train on a time split, compare with two simple baselines, and evaluate detection on injected anomalies."""
 
 import json
 from pathlib import Path
@@ -96,6 +96,11 @@ def evaluate_detection(series: dict, predict, rules: list, start, end, seeds: li
     return [_totals(found, hours / 168) for found in parts]
 
 
+def median_baseline(x: pd.DataFrame) -> np.ndarray:
+    """Forecast without a model: the median of the past loads LightGBM is also given."""
+    return x[["lag24", "lag168", "lag336", "median4w"]].median(axis=1).to_numpy()
+
+
 def _errors(actual: pd.Series, pred: pd.Series) -> tuple[float, float]:
     """(MAE, RMSE) as percent of the building's mean, since `actual` is scaled by its training mean."""
     e = (actual - pred).dropna()
@@ -117,20 +122,21 @@ def train(data_dir: Path, out: Path = ARTIFACT_DIR) -> dict:
     model = Forecaster(booster, {"threshold": 0.0, "min_run": 0, "buildings": {}})
 
     cal_end, rows = TEST_START - pd.Timedelta("1h"), []
-    model_series, naive_series = {}, {}
+    model_series, naive_series, median_series = {}, {}, {}
     for b, (y, t, use, scale, x) in scaled.items():
         pred = pd.Series(model.predict(x), index=x.index)
         cal = calibrate((y - pred).loc[CAL_START:cal_end])
         model.meta["buildings"][b] = {"scale": scale, **cal}
         model_series[b] = (y, t, use, cal)
         naive_series[b] = (y, t, use, calibrate((y - x.lag168).loc[CAL_START:cal_end]))
+        simple = pd.Series(median_baseline(x), index=x.index)
+        median_series[b] = (y, t, use, calibrate((y - simple).loc[CAL_START:cal_end]))
         test = y.loc[TEST_START:].dropna()
         test = test[x.lag168.loc[test.index].notna()]  # score both forecasts on identical hours
         limits = band(cal, test.index)
         inside = (test - pred.loc[test.index]).between(limits["lo"], limits["hi"])
-        rows.append(
-            [*_errors(test, pred.loc[test.index]), *_errors(test, x.lag168.loc[test.index]), inside.mean()]
-        )
+        others = [*_errors(test, x.lag168.loc[test.index]), *_errors(test, simple.loc[test.index])]
+        rows.append([*_errors(test, pred.loc[test.index]), *others, inside.mean()])
 
     def best_rule(predict, series) -> tuple[float, int]:
         rules = [(k, n) for k in THRESHOLDS for n in MIN_RUNS]
@@ -157,12 +163,19 @@ def train(data_dir: Path, out: Path = ARTIFACT_DIR) -> dict:
         "forecast_median_over_buildings": {
             "model": {"mae_pct": med[0], "cvrmse_pct": med[1]},
             "seasonal_naive": {"mae_pct": med[2], "cvrmse_pct": med[3]},
+            "median_of_past_loads": {"mae_pct": med[4], "cvrmse_pct": med[5]},
         },
         "buildings_where_model_beats_naive_mae": int((table[:, 0] < table[:, 2]).sum()),
-        "band_90_test_coverage": float(table[:, 4].mean()),
+        "buildings_where_model_beats_median_mae": int((table[:, 0] < table[:, 4]).sum()),
+        "band_90_test_coverage": float(table[:, 6].mean()),
+        "band_90_test_coverage_lowest_building": float(table[:, 6].min()),
+        "buildings_with_band_coverage_below_80": int((table[:, 6] < 0.8).sum()),
         "detection_on_synthetic_injections": {
             "model": on_test(model.predict, model_series, rule),
             "seasonal_naive": on_test(naive, naive_series, best_rule(naive, naive_series)),
+            "median_of_past_loads": on_test(
+                median_baseline, median_series, best_rule(median_baseline, median_series)
+            ),
         },
     }
     out.mkdir(parents=True, exist_ok=True)

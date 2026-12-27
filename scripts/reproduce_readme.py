@@ -1,4 +1,4 @@
-"""Recompute the README figures that metrics.json does not hold: the previous alert rule, ten-seed
+"""Recompute the figures in docs/evaluation.md that metrics.json does not hold: the previous rule, ten-seed
 averages, how long buildings keep an open order, and the calibration-quarter F1.
 
 Run `uv run chillerwatch fetch` first, then `uv run python scripts/reproduce_readme.py`.
@@ -8,6 +8,7 @@ and orders that stay open until someone closes them. The forecasting model was t
 """
 
 import argparse
+import json
 from datetime import timedelta
 from pathlib import Path
 
@@ -17,9 +18,15 @@ import pandas as pd
 from chillerwatch import service as service_module
 from chillerwatch.app import REPLAY_START, SEED_DAYS
 from chillerwatch.data import load
-from chillerwatch.model import Forecaster, features
+from chillerwatch.model import ARTIFACT_DIR, Forecaster, calibrate, features
 from chillerwatch.service import Service
-from chillerwatch.train import CAL_START, TEST_START, VALIDATION_SEEDS, evaluate_detection
+from chillerwatch.train import (
+    CAL_START,
+    TEST_START,
+    VALIDATION_SEEDS,
+    evaluate_detection,
+    median_baseline,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 TEN_SEEDS = list(range(10))
@@ -35,7 +42,7 @@ def one_band(residual: pd.Series) -> dict:
 
 def detection(energy, temp, use, model) -> tuple[dict, dict]:
     """Return ({name: scores}, previous-rule calibrations)."""
-    current, previous = {}, {}
+    current, previous, simple = {}, {}, {}
     cal_end = TEST_START - pd.Timedelta("1h")
     for b in energy:
         cal = model.meta["buildings"][b]
@@ -43,18 +50,25 @@ def detection(energy, temp, use, model) -> tuple[dict, dict]:
         residual = y - model.predict(features(y, temp[b], use[b]))
         previous[b] = {"scale": cal["scale"], **one_band(residual.loc[CAL_START:cal_end])}
         current[b] = (y, temp[b], use[b], cal)
+        past = y - median_baseline(features(y, temp[b], use[b]))
+        simple[b] = (y, temp[b], use[b], calibrate(past.loc[CAL_START:cal_end]))
     old = {b: (*current[b][:3], previous[b]) for b in energy}
 
     now = (model.threshold, model.min_run)
 
-    def score(series, rule, seeds, start=TEST_START, end=None):
-        return evaluate_detection(series, model.predict, [rule], start, end, seeds)[0]
+    def score(series, rule, seeds, start=TEST_START, end=None, predict=model.predict):
+        return evaluate_detection(series, predict, [rule], start, end, seeds)[0]
+
+    stored = json.loads((ARTIFACT_DIR / "metrics.json").read_text())["detection_on_synthetic_injections"]
+    median = stored["median_of_past_loads"]
+    median_rule = (median["threshold_sigma"], median["min_hours"])
 
     return {
         "current rule, published injections": score(current, now, [2]),
         "previous rule, published injections": score(old, (3.0, 3), [2]),
         "current rule, ten seeds": score(current, now, TEN_SEEDS),
         "previous rule, ten seeds": score(old, (3.0, 3), TEN_SEEDS),
+        "median of past loads, ten seeds": score(simple, median_rule, TEN_SEEDS, predict=median_baseline),
         "current rule, calibration quarter": score(current, now, VALIDATION_SEEDS, CAL_START, cal_end),
     }, previous
 

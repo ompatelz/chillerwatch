@@ -11,10 +11,17 @@
     "seasonal_naive": {
       "mae_pct": 11.903089134793344,
       "cvrmse_pct": 18.335830874219322
+    },
+    "median_of_past_loads": {
+      "mae_pct": 10.572361656475657,
+      "cvrmse_pct": 15.93219671796923
     }
   },
   "buildings_where_model_beats_naive_mae": 35,
+  "buildings_where_model_beats_median_mae": 33,
   "band_90_test_coverage": 0.8653569703930649,
+  "band_90_test_coverage_lowest_building": 0.5211202938475665,
+  "buildings_with_band_coverage_below_80": 7,
   "detection_on_synthetic_injections": {
     "model": {
       "threshold_sigma": 3.0,
@@ -41,6 +48,20 @@
         "+20%": 0.25925925925925924,
         "+40%": 0.5050505050505051,
         "+70%": 0.7777777777777778
+      },
+      "events": 324
+    },
+    "median_of_past_loads": {
+      "threshold_sigma": 3.0,
+      "min_hours": 4,
+      "precision": 0.6415094339622641,
+      "recall": 0.5740740740740741,
+      "f1": 0.605921241736131,
+      "unmatched_alerts_per_building_week": 0.24094202898550723,
+      "recall_by_increase": {
+        "+20%": 0.3055555555555556,
+        "+40%": 0.5858585858585859,
+        "+70%": 0.811965811965812
       },
       "events": 324
     }

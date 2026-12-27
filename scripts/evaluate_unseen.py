@@ -16,7 +16,7 @@ import pandas as pd
 from chillerwatch.check import calibration
 from chillerwatch.data import load
 from chillerwatch.model import ARTIFACT_DIR, Forecaster, calibrate, features
-from chillerwatch.train import TEST_START, evaluate_detection
+from chillerwatch.train import TEST_START, evaluate_detection, median_baseline
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -25,7 +25,7 @@ def evaluate(data_dir: Path, model: Forecaster, use_temp: bool = True) -> dict:
     energy, temp, info = load(data_dir)
     if not use_temp:
         temp = temp * np.nan
-    series, naive_series, errors, skipped = {}, {}, [], 0
+    series, naive_series, median_series, errors, skipped = {}, {}, {}, [], 0
     for b in energy:
         if b in model.meta["buildings"]:
             continue
@@ -41,6 +41,8 @@ def evaluate(data_dir: Path, model: Forecaster, use_temp: bool = True) -> dict:
         series[b] = (y, frame.temp, info.use[b], cal)
         naive_cal = calibrate(y.loc[history.index] - history.lag168)
         naive_series[b] = (y, frame.temp, info.use[b], naive_cal)
+        median_cal = calibrate(y.loc[history.index] - median_baseline(history))
+        median_series[b] = (y, frame.temp, info.use[b], median_cal)
         test = x.loc[TEST_START:]
         both = y.loc[test.index].notna() & test.lag168.notna()
         actual = y.loc[test.index][both]
@@ -48,6 +50,7 @@ def evaluate(data_dir: Path, model: Forecaster, use_temp: bool = True) -> dict:
             [
                 100 * np.abs(actual - model.predict(test[both])).mean(),
                 100 * np.abs(actual - test.lag168[both]).mean(),
+                100 * np.nanmean(np.abs(actual - median_baseline(test[both]))),
             ]
         )
 
@@ -57,9 +60,9 @@ def evaluate(data_dir: Path, model: Forecaster, use_temp: bool = True) -> dict:
 
     table = np.array(errors)
     published = (model.threshold, model.min_run)
-    # The baseline's own best rule on the calibration quarter, from metrics.json.
-    baseline = json.loads((ARTIFACT_DIR / "metrics.json").read_text())
-    baseline = baseline["detection_on_synthetic_injections"]["seasonal_naive"]
+    # Each baseline's own best rule on the calibration quarter, from metrics.json.
+    stored = json.loads((ARTIFACT_DIR / "metrics.json").read_text())["detection_on_synthetic_injections"]
+    rules = {k: (v["threshold_sigma"], v["min_hours"]) for k, v in stored.items()}
     return {
         "buildings": len(table),
         "skipped_too_many_gaps": skipped,
@@ -71,8 +74,10 @@ def evaluate(data_dir: Path, model: Forecaster, use_temp: bool = True) -> dict:
         "seasonal_naive": detection(
             lambda x: x.lag168.to_numpy(),
             naive_series,
-            (baseline["threshold_sigma"], baseline["min_hours"]),
+            rules["seasonal_naive"],
         ),
+        "median_mae_pct_median": float(np.median(table[:, 2])),
+        "median_of_past_loads": detection(median_baseline, median_series, rules["median_of_past_loads"]),
     }
 
 
