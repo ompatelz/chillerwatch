@@ -28,9 +28,9 @@
     <div class="intro">
       <div>
         <h1 id="headline">Catch the building that’s wasting power, before the bill does.</h1>
-        <p class="lede">See which building ran high, when, and roughly how many extra kWh, so someone can go and look.
-          ChillerWatch checks hourly meter readings against a day-ahead forecast and raises a
-          work order when a building stays high for four hours.</p>
+        <p class="lede">For facility and energy managers. It checks each building’s hourly meter readings against a
+          forecast and opens a work order, with the estimated extra kWh, when one stays high for four hours.</p>
+        <p class="cta"><a class="go" href="#console">See a flagged building</a></p>
         <p class="replay">Replayed historical meter data, not a live building. <span id="source">Connecting…</span>
           <span id="private" hidden>Acknowledge and close change only your own view.</span></p>
       </div>
@@ -56,7 +56,7 @@
         <button id="live" type="button">Follow live</button>
       </div>
       <dl class="facts" id="facts"></dl>
-      <p class="readout" id="readout">Point at the chart, or focus it and use the arrow keys, to read an hour.</p>
+      <p class="readout" id="readout" aria-live="polite">Point at the chart, or focus it and use the arrow keys, to read an hour.</p>
       <svg id="chart" tabindex="0" role="img" aria-label="Hourly energy use in kWh against the forecast band"></svg>
       <p class="key">
         <span><i class="k-line"></i>actual kWh</span>

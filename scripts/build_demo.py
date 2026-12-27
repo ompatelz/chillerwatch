@@ -34,8 +34,8 @@ ATTRIBUTION = (
     f"This file: CC BY-SA 4.0 ({BY_SA_4})."
 )
 BANNER = (
-    '<p class="demo"><strong>Static demo</strong> replaying historical 2017 meter data, not a live building. '
-    f'Your clicks stay in this tab. <a href="{REPO}">Source code</a></p>'
+    '<aside class="demo" aria-label="About this demo"><strong>Static demo</strong>: 2017 meter data, '
+    f'not a live building. <a href="{REPO}">Source code</a></aside>'
 )
 CREDIT = (
     f'Data: <a href="{SOURCE}">The Building Data Genome Project 2</a> (Miller et al., 2020), '
@@ -100,14 +100,8 @@ def page() -> str:
             '<a href="check.html">Your data</a>',
         ),
         (
-            '<p class="replay">',
-            '<p class="cta"><a class="go" href="check.html">Check your own meter file</a> '
-            "Runs in your browser; the file is not uploaded.</p>\n        " + '<p class="replay">',
-        ),
-        (
-            "work order when a building stays high for four hours.",
-            'work order when a building stays high for four hours. <a href="#try">Change that rule and see '
-            "what it catches, misses and costs.</a>",
+            "See a flagged building</a>",
+            'See a flagged building</a> <a class="go alt" href="check.html">Check your own meter file</a>',
         ),
         ('  <section class="results wrap"', panel + '\n  <section class="results wrap"'),
         (
