@@ -10,7 +10,8 @@
   const el = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
   let engine = null, last = null;
 
-  const say = text => { $("status").textContent = text; $("status").hidden = !text; };
+  // The live region stays in the page (empty when quiet) so screen readers hear every change.
+  const say = text => { $("status").textContent = text; };
 
   async function load() {
     say("Downloading the Python runtime and the model (first run only)…");
@@ -44,6 +45,7 @@ def run(text, use):
 
   async function analyse(read, name) {
     $("report").hidden = true;
+    const from = document.activeElement; // disabling the controls drops focus
     for (const c of $("form").elements) c.disabled = true;
     try {
       const text = await read();
@@ -57,11 +59,13 @@ def run(text, use):
       show();
       $("report").hidden = false;
       say("");
+      $("reportTitle").focus({ preventScroll: true });
       $("report").scrollIntoView();
     } catch (err) {
       say(`Could not check this file: ${err.message}`);
     } finally {
       for (const c of $("form").elements) c.disabled = false;
+      if ($("report").hidden) from.focus({ preventScroll: true });
     }
   }
 

@@ -1,15 +1,18 @@
-.brand { color:var(--ink); text-decoration:none }
+.brand { color:var(--ink); text-decoration:none; min-height:44px }
+#status:empty { margin:0; padding:0 }
+.problem { padding-inline:0 }
 .check { padding:28px 0 48px; max-width:900px }
 .check p, .check li { max-width:70ch }
 .check p { margin-top:12px }
 .check h1 { font-size:clamp(34px, 4vw, 48px) }
 .check h3 { margin-top:26px }
 .check ul { list-style:disc; padding-left:20px; margin-top:12px }
+.bar nav a { min-height:44px; display:inline-flex; align-items:center }
 #form { display:flex; flex-wrap:wrap; gap:14px 24px; align-items:end; margin-top:18px }
 #form label { display:grid; gap:6px; color:var(--muted); font-size:14px }
 #form select, #form input { margin:0; max-width:100% }
 #form input { font:inherit; color:var(--ink); background:var(--raise); border:1px solid var(--line); border-radius:6px;
-              min-height:40px; padding:6px 10px }
+              min-height:44px; padding:6px 10px }
 #report { margin-top:36px; border-top:1px solid var(--line); padding-top:24px }
 .reporthead { display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; align-items:center }
 #report .totals { margin-top:16px; flex-wrap:wrap; width:fit-content; max-width:100% }
