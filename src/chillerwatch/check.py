@@ -55,9 +55,7 @@ def parse(text: str) -> tuple[pd.DataFrame, list[str]]:
         bad = ~blank & ~(np.abs(values.to_numpy(dtype=float)) <= 1e9)  # also catches inf and nan
         if bad.any():
             line = int(np.argmax(bad)) + 2
-            raise ValueError(
-                f"line {line}: `{name}` is not a usable number (use a point for decimals, no units)"
-            )
+            raise ValueError(f"line {line}: `{name}` is not a number (use a point for decimals, no units)")
         return values.to_numpy(dtype=float)
 
     stamps = raw[columns["timestamp"]].str.strip()
