@@ -344,17 +344,21 @@ get("api/metrics").then(m => {
         el("div", { class: "row" }, el("span", {}, who), el("b", {}, shown)), el("div", { class: "track" }, fill));
       return [row];
     }));
-  const vs = (title, a, b, max, show) => measure(title, [["ChillerWatch", a, show(a)], ["Same hour last week", b, show(b)]], max);
-  $("resultsLede").textContent = `Held-out test quarter (${m.test}), ${m.buildings} buildings, compared with a ` +
-    "simple baseline: the same hour last week.";
+  const vs = (title, get, max, show) => measure(title, [["ChillerWatch", "model"], ["Median of past loads", "median_of_past_loads"],
+    ["Same hour last week", "seasonal_naive"]].map(([who, key]) => [who, get(key), show(get(key))]), max);
+  $("resultsLede").textContent = `Held-out test quarter (${m.test}), ${m.buildings} buildings, compared with two ` +
+    "forecasts that need no model: the median of the loads 1 day, 1 week and 2 weeks earlier and of the last 4 " +
+    "weeks, and the same hour last week. The model clearly lowers forecast error and only modestly improves detection.";
   $("measures").replaceChildren(
-    vs("Forecast error (lower is better)", f.model.mae_pct, f.seasonal_naive.mae_pct, 20, v => `${v.toFixed(1)}%`),
-    vs("Synthetic anomalies caught", d.model.recall, d.seasonal_naive.recall, 1, pct),
-    vs("Alerts matching an anomaly", d.model.precision, d.seasonal_naive.precision, 1, pct),
-    vs("Caught when use is only 20% higher", d.model.recall_by_increase["+20%"], d.seasonal_naive.recall_by_increase["+20%"], 1, pct));
+    vs("Forecast error (lower is better)", k => f[k].mae_pct, 20, v => `${v.toFixed(1)}%`),
+    vs("Synthetic anomalies caught", k => d[k].recall, 1, pct),
+    vs("Alerts matching an anomaly", k => d[k].precision, 1, pct),
+    vs("Caught when use is only 20% higher", k => d[k].recall_by_increase["+20%"], 1, pct));
   $("resultsNote").textContent = `The dataset has no fault labels, so detection is measured on ${d.model.events} synthetic ` +
     `excess-use events added to real test data. About ${pct(1 - d.model.precision)} of alerts match no injected event. ` +
-    `The nominal 90% band covered ${(m.band_90_test_coverage * 100).toFixed(1)}% of test hours.`;
+    `The band is meant to hold about 90% of hours but can run narrow: it covered ` +
+    `${(m.band_90_test_coverage * 100).toFixed(1)}% of test hours, and under 80% in ` +
+    `${m.buildings_with_band_coverage_below_80} of the ${m.buildings} buildings.`;
   $("results").hidden = false;
 }).catch(() => {});
 

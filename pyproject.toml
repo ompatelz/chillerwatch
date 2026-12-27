@@ -1,7 +1,7 @@
 [project]
 name = "chillerwatch"
 version = "0.1.0"
-description = "Building energy forecasting and anomaly work orders for HVAC operators"
+description = "Whole-building electricity forecasting and anomaly work orders for facility and energy managers"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"

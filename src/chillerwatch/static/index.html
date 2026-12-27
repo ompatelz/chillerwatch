@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#08171f">
-<meta name="description" content="Checks hourly meter readings against a day-ahead forecast and raises a work order when a building stays high.">
-<title>ChillerWatch: excess energy use, building by building</title>
+<meta name="description" content="Checks hourly whole-building electricity meter readings against a day-ahead forecast and raises a work order when a building stays high.">
+<title>ChillerWatch: excess whole-building electricity use</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23102935'/%3E%3Cpath d='M4 22h6l4-12 5 14 3-8h6' fill='none' stroke='%234fd0ea' stroke-width='3'/%3E%3C/svg%3E">
 <link rel="preload" href="static/fonts/barlow-semi-condensed-latin-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="static/app.css">
@@ -27,8 +27,8 @@
   <section class="hero wrap" id="portfolio" aria-labelledby="headline">
     <div class="intro">
       <div>
-        <h1 id="headline">Catch the building that’s wasting power, before the bill does.</h1>
-        <p class="lede">For facility and energy managers. It checks each building’s hourly meter readings against a
+        <h1 id="headline">Catch excess whole-building electricity use before the bill does.</h1>
+        <p class="lede">For facility and energy managers. It checks each building’s hourly electricity meter (the whole building, not chillers alone) against a
           forecast and opens a work order, with the estimated extra kWh, when one stays high for four hours.</p>
         <p class="cta"><a class="go" href="#console">See a flagged building</a></p>
         <p class="replay">Replayed historical meter data, not a live building. <span id="source">Connecting…</span>

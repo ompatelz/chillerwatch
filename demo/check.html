@@ -5,9 +5,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://cdn.jsdelivr.net 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' https://cdn.jsdelivr.net; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<meta name="description" content="Run ChillerWatch's forecast and alert rule on your own hourly meter CSV, in your browser, and print the report.">
+<meta name="description" content="Run ChillerWatch's forecast and alert rule on your own hourly whole-building electricity CSV, in your browser, and print the report.">
 <link rel="icon" href="data:,">
-<title>Check your meter file | ChillerWatch</title>
+<title>Check a whole-building electricity file | ChillerWatch</title>
 <link rel="stylesheet" href="static/app.css">
 <link rel="stylesheet" href="check.css">
 </head>
@@ -20,7 +20,7 @@
 </header>
 <main class="wrap check">
   <section class="ask">
-    <h1>Check your own meter file</h1>
+    <h1>Check your whole-building electricity file</h1>
     <p class="lede">For facility and energy managers. Choose one building's hourly meter readings. You get the times in the last 30 days when it used
       well above its forecast, the estimated extra kWh, and a report you can print or save as a PDF.</p>
     <p><strong>Your file is not uploaded.</strong></p>
@@ -44,7 +44,7 @@
       <li>At least 115 days: 29 to start, 8 weeks or more to learn what is normal, 30 to check</li>
     </ul>
     <p class="note" id="evidence"></p>
-    <p class="note">The sample is real 2017 data from one office building the model was trained on, picked because it has alerts
+    <p class="note">The sample is real 2017 data from one office building the model was trained on, picked because it has alerts. The forecast band runs narrow on it: about 75% of its checked hours fall inside, not 90%
       (<a href="sample.csv" download>download it</a> to see the format). Data: Building Data Genome Project 2
       (Miller et al.), rounded and excerpted,
       <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a> (<a href="py/NOTICE.md">notice</a>).</p>

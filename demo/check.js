@@ -103,7 +103,8 @@ def run(text, use):
     $("trust").replaceChildren(...[
       `On your 30 days, the forecast was off by ${r.error_pct.toFixed(1)}% of average use per hour. Repeating the ` +
         `same hour of the previous week was off by ${r.naive_error_pct.toFixed(1)}%. Real faults in these days count as forecast error.`,
-      `${Math.round(r.band_coverage * 100)}% of checked hours were inside a band meant to hold about 90%.`,
+      `${Math.round(r.band_coverage * 100)}% of checked hours were inside a band meant to hold about 90%.` +
+        (r.band_coverage < 0.85 ? " The band ran narrow here, so expect more hours above it than there should be." : ""),
       $("evidence").textContent,
       "An alert is a prompt to check the plant, events and occupancy. It is not a diagnosis.",
       `Checked hours with no reading: ${r.hours_missing}.`, ...r.notes,
@@ -164,6 +165,8 @@ def run(text, use):
     $("evidence").textContent = `Tested on ${u.buildings} dataset buildings the model was not trained on: it caught ` +
       `${pct(u.model.recall)} of artificially added faults, and ${pct(1 - u.model.precision)} of its alerts matched none ` +
       `of them. Median hourly forecast error ${u.mae_pct_median.toFixed(1)}% of average use ` +
-      `(repeating last week: ${u.naive_mae_pct_median.toFixed(1)}%). Your building may do worse.`;
+      `(median of past loads, no model: ${u.median_mae_pct_median.toFixed(1)}%, which caught ` +
+      `${pct(u.median_of_past_loads.recall)} of the faults with ${pct(1 - u.median_of_past_loads.precision)} of alerts ` +
+      `matching none; repeating last week: ${u.naive_mae_pct_median.toFixed(1)}%). Your building may do worse.`;
   }).catch(() => {});
 })();
