@@ -20,10 +20,26 @@ MAX_ROWS = 100_000  # over eleven years of hours
 
 def parse(text: str) -> tuple[pd.DataFrame, list[str]]:
     """CSV text -> (hourly frame with `kwh` and `temp`, notes on what was changed). ValueError if unusable."""
-    try:
-        raw = pd.read_csv(io.StringIO(text), dtype=str, sep=None, engine="python", nrows=MAX_ROWS + 1)
-    except Exception as err:
-        raise ValueError(f"this does not read as a CSV file ({err})") from None
+    # Chosen from the header: pandas' sniffer takes minutes on a large file with no line breaks.
+    header = text.lstrip().split("\n", 1)[0].split("\r", 1)[0]
+    sep = max(",;\t|", key=header.count)
+
+    def read(**options) -> pd.DataFrame:
+        try:
+            return pd.read_csv(
+                io.StringIO(text), dtype=str, sep=sep, engine="python", nrows=MAX_ROWS + 1, **options
+            )
+        except Exception as err:
+            raise ValueError(f"this does not read as a CSV file ({err})") from None
+
+    raw = read()
+    if not isinstance(raw.index, pd.RangeIndex):
+        # Longer rows than the header: pandas has shifted the columns. Trailing delimiters are harmless.
+        if raw.iloc[:, -raw.index.nlevels :].fillna("").ne("").any(axis=None):
+            raise ValueError(
+                "the rows have more values than the header names (use a point for decimals, not a comma)"
+            )
+        raw = read(index_col=False)
     if len(raw) > MAX_ROWS:
         raise ValueError(f"more than {MAX_ROWS:,} rows")
     columns = {str(c).strip().lower(): c for c in raw.columns}

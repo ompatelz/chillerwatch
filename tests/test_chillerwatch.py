@@ -390,6 +390,17 @@ def test_check_parse_reports_what_it_changed():
     assert len(notes) == 3
 
 
+def test_check_accepts_trailing_commas_but_not_extra_values():
+    rows = "2025-03-04 14:00,5,\n2025-03-04 15:00,6,\n"
+    frame, _ = checker.parse("timestamp,kwh\n" + rows)
+    assert frame.kwh.tolist() == [5, 6]
+    with pytest.raises(ValueError, match="more values"):
+        checker.parse("timestamp,kwh\n2025-03-04 14:00,12,5\n")
+    # A large file with no line breaks used to take minutes in the delimiter sniffer.
+    with pytest.raises(ValueError, match="does not read as a CSV"):
+        checker.parse("a" * 3_000_000)
+
+
 def test_unseen_evaluation_runs_on_buildings_outside_the_model(tmp_path):
     path = Path(__file__).parents[1] / "scripts" / "evaluate_unseen.py"
     spec = importlib.util.spec_from_file_location("evaluate_unseen", path)
