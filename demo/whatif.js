@@ -6,10 +6,15 @@
   const fmt = v => Math.round(v).toLocaleString("en-US");
   const short = id => id.split("_").slice(2).join(" ") + `, ${id.split("_")[0]} ${id.split("_")[1]}`;
 
-  fetch("whatif.json").then(r => {
-    if (!r.ok) throw new Error(r.status);
-    return r.json();
-  }).then(start).catch(err => { $("tryProblem").textContent = `Could not load the results: ${err.message}.`; });
+  // Fetched only when the panel is near the screen, so the dashboard is not slowed by it.
+  new IntersectionObserver((entries, seen) => {
+    if (!entries.some(e => e.isIntersecting)) return;
+    seen.disconnect();
+    fetch("whatif.json").then(r => {
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }).then(start).catch(err => { $("tryProblem").textContent = `Could not load the results: ${err.message}.`; });
+  }, { rootMargin: "400px" }).observe($("try"));
 
   function start(data) {
     const sigma = $("kSigma"), run = $("kRun"), price = $("kPrice"), pick = $("tryBuilding"), strip = $("strip");
@@ -44,7 +49,8 @@
           dd = document.createElement("dd"), small = document.createElement("small");
         dt.textContent = name; dd.textContent = value; small.textContent = sub;
         if (bad) div.className = "bad";
-        div.append(dt, dd, small);
+        dd.append(small); // a dl group may hold only dt and dd
+        div.append(dt, dd);
         return div;
       };
       const bySize = [20, 40, 70].map(p => {

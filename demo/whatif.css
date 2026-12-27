@@ -4,15 +4,15 @@
 .knobs { display:grid; grid-template-columns:minmax(0, 1fr) minmax(160px, 320px); gap:14px 24px; align-items:center;
          margin:22px 0; padding:18px 20px; background:var(--panel); border:1px solid var(--line); border-radius:10px }
 .knobs output { display:block; font-weight:600; color:var(--water) }
-.knobs small { display:block; color:var(--muted) }
-.knobs input { width:100%; accent-color:var(--water) }
+.knobs small { display:block; color:var(--muted); font-size:14px }
+.knobs input { width:100%; min-height:44px; accent-color:var(--water) }
 .knobs input[type=number] { font:inherit; color:var(--ink); background:var(--raise); border:1px solid var(--line);
-                            border-radius:6px; min-height:40px; padding:6px 12px }
+                            border-radius:6px; min-height:44px; padding:6px 12px }
 .knobs button { grid-column:1 / -1; justify-self:start }
 .outcome { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:12px }
 .outcome div { border-left:2px solid var(--line); padding-left:12px }
 .outcome dd { font-size:36px } .outcome .bad dd { color:var(--amber) }
-.outcome small { display:block; color:var(--muted); font-size:13px }
+.outcome small { display:block; color:var(--muted); font:400 14px/1.35 Barlow, system-ui, sans-serif }
 .money { margin-top:16px; font-size:19px } .money span { display:block }
 .try .key { margin:18px 0 8px }
 .key .t-hit { background:var(--water) } .key .t-false { background:var(--amber) }
@@ -20,7 +20,7 @@
 #strip { display:block; width:100%; background:var(--panel); cursor:pointer }
 #strip .picked { fill:var(--raise) } #strip .fault { fill:var(--band) } #strip .miss { fill:#e2606f }
 #strip .hit { fill:var(--water) } #strip .false { fill:var(--amber) }
-.months { display:grid; grid-template-columns:31fr 30fr 31fr; color:var(--muted); font-size:13px }
+.months { display:grid; grid-template-columns:31fr 30fr 31fr; color:var(--muted); font-size:14px }
 .pick { display:block; margin:16px 0 8px; color:var(--muted) }
 .scroll { overflow:auto; max-height:320px; border:1px solid var(--line); border-radius:10px }
 .try table { width:100%; border-collapse:collapse; font-size:14px }
